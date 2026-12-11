@@ -16,9 +16,8 @@ __status__ = 'Production'
 # IMPORTS
 
 # Blue Hole
-from .....Lib.commonUtils.runtime.diagnostics import *
-from .....preferences.prefs import *
-from .....blenderUtils import blenderFile
+from .....core.prefs import prefs
+from .....core import blend_file
 
 from .....operators import (
     add_ops,
@@ -159,7 +158,7 @@ def open_source_content(pie):
 
 def open_dir_speedtree(pie):
 
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             directory_ops.OpenSpeedTreeMeshesFolder.bl_idname,
             text="Open SPEEDTREE MSH Folder",
@@ -176,7 +175,7 @@ def open_dir_speedtree(pie):
 
 
 def open_dir_final(pie):
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             directory_ops.OpenFinalFolder.bl_idname,
             text="Open FINAL Folder",
@@ -193,7 +192,7 @@ def open_dir_final(pie):
 
 
 def open_dir_scene(pie):
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             directory_ops.OpenSceneFolder.bl_idname,
             text="Open SCENE Folder",
@@ -210,7 +209,7 @@ def open_dir_scene(pie):
 
 
 def open_dir_res(pie):
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             directory_ops.OpenResourcesFolder.bl_idname,
             text="Open RESOURCES Folder",
@@ -240,7 +239,7 @@ def open_dir_ref(pie):
 
 def batch_export_selection_resource_folder(pie):
 
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             export_send_ops.BatchExportSelectedToResources.bl_idname
         )
@@ -292,7 +291,7 @@ def send_all_asset_containers(pie):
         include_mesh=True,
     )
 
-    if not blenderFile.has_blend_filepath():
+    if not blend_file.has_blend_filepath():
         col = pie.column()
         col.enabled = False
         col.operator(
@@ -355,7 +354,7 @@ def send_selected_asset_containers(pie):
         include_mesh=True,
     )
 
-    if not blenderFile.has_blend_filepath():
+    if not blend_file.has_blend_filepath():
         col = pie.column()
         col.enabled = False
         col.operator(
@@ -390,7 +389,7 @@ def send_selected_asset_containers(pie):
 
 def perforce_checkout(pie):
 
-    if blenderFile.has_blend_filepath():
+    if blend_file.has_blend_filepath():
         pie.operator(
             source_control_ops.P4CheckOutCurrentScene.bl_idname,
             text="Check Out Current Blend Scene",

@@ -22,8 +22,9 @@ from typing import List
 
 # Blue Hole
 from ....operators import help_ops, source_control_ops, external_addon_ops
-from ....preferences.prefs import *
-from ....blenderUtils import blenderFile, projectUtils
+from ....core.prefs import prefs
+from ....core import blend_file
+from ....pipeline import project_utils
 from ....Lib.commonUtils.filesystem import files as fileUtils, directories as dirUtils
 from ....operators import directory_ops
 
@@ -40,7 +41,7 @@ class BLUE_HOLE_MT_source_control(bpy.types.Menu):
         if prefs().sourcecontrol.source_control_solution == 'perforce':
             layout.operator(help_ops.PerforceDoc.bl_idname, icon='KEYTYPE_EXTREME_VEC')
 
-            if blenderFile.has_blend_filepath():
+            if blend_file.has_blend_filepath():
                 layout.operator(source_control_ops.P4CheckOutCurrentScene.bl_idname, icon='CHECKMARK')
             else:
                 col = layout.column()
@@ -63,7 +64,7 @@ class BLUE_HOLE_MT_perforce_debug_fstat(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
 
-        if not blenderFile.has_blend_filepath():
+        if not blend_file.has_blend_filepath():
             col = layout.column()
             col.enabled = False
             col.operator(external_addon_ops.BH_OT_disabled_notice.bl_idname,
@@ -72,12 +73,12 @@ class BLUE_HOLE_MT_perforce_debug_fstat(bpy.types.Menu):
         else:
             # Fstat for the current blender file
             op = layout.operator(source_control_ops.P4DisplayFileFstat.bl_idname, text='Blender Scene')
-            op.file_path_str = blenderFile.get_blend_file_path()
+            op.file_path_str = blend_file.get_blend_file_path()
 
             layout.separator()
 
             # Final dir
-            final_dir = projectUtils.get_project_sub_dir(prefs().directory.sc_dir_struct_final)
+            final_dir = project_utils.get_project_sub_dir(prefs().directory.sc_dir_struct_final)
             if not os.path.isdir(final_dir):
                 col = layout.column()
                 col.enabled = False
@@ -106,14 +107,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

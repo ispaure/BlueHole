@@ -18,7 +18,7 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....core.registration import module_registrar
 
 from . import (
     containers_menu,
@@ -37,14 +37,11 @@ from . import (
 )
 
 # ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
+# REGISTER / UNREGISTER
 
 TOOL_NAME = 'Custom Menus'
 
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-CUSTOM_MENU_MODULES = (
+register, unregister = module_registrar(TOOL_NAME, (
     containers_menu,
     directories_menu,
     export_send_menus,
@@ -57,40 +54,5 @@ CUSTOM_MENU_MODULES = (
     source_control_menu,
     theme_menu,
     update_menus,
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_label(module) -> str:
-    return module.__name__.split('.')[-1]
-
-# ----------------------------------------------------------------------------------------------------------------------
-# REGISTER / UNREGISTER
-
-
-def register():
-    log(Severity.DEBUG, TOOL_NAME, 'Registering...')
-
-    for menu in CUSTOM_MENU_MODULES:
-        menu.register()
-        log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_label(menu)}')
-
-    header_menu.register()
-    log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_label(header_menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Registration complete')
-
-
-def unregister():
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistering...')
-
-    header_menu.unregister()
-    log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_label(header_menu)}')
-
-    for menu in reversed(CUSTOM_MENU_MODULES):
-        menu.unregister()
-        log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_label(menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistration complete')
+    header_menu,
+))

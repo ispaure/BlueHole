@@ -19,7 +19,7 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ..blenderUtils import importUtils
+from ..pipeline.scene import import_utils
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -34,7 +34,7 @@ class ImportGuide_5_6_ScaleMan(bpy.types.Operator):
     bl_label = "Scaleman (5'6)"
 
     def execute(self, context):
-        importUtils.import_default_env_scale_guide('5_6_scaleman.obj')
+        import_utils.import_default_env_scale_guide('5_6_scaleman.obj')
         return {'FINISHED'}
 
 
@@ -44,7 +44,7 @@ class ImportGuide_5_10_ScaleMan(bpy.types.Operator):
     bl_label = "Scaleman (5'10)"
 
     def execute(self, context):
-        importUtils.import_default_env_scale_guide('5_10_scaleman.obj')
+        import_utils.import_default_env_scale_guide('5_10_scaleman.obj')
         return {'FINISHED'}
 
 
@@ -54,7 +54,7 @@ class ImportGuide_5_10_ScaleManCasual(bpy.types.Operator):
     bl_label = "Scaleman (5'10) Casual"
 
     def execute(self, context):
-        importUtils.import_default_env_scale_guide('5_10_scaleman_CasualPose.fbx')
+        import_utils.import_default_env_scale_guide('5_10_scaleman_CasualPose.fbx')
         return {'FINISHED'}
 
 
@@ -64,7 +64,7 @@ class ImportGuide_5_10_ScaleManSitting(bpy.types.Operator):
     bl_label = "Scaleman (5'10) Sitting"
 
     def execute(self, context):
-        importUtils.import_default_env_scale_guide('5_10_scaleman_SittingPose.fbx')
+        import_utils.import_default_env_scale_guide('5_10_scaleman_SittingPose.fbx')
         return {'FINISHED'}
 
 
@@ -74,7 +74,7 @@ class ImportGuide_6_1_ScaleMan(bpy.types.Operator):
     bl_label = "Scaleman (6'1)"
 
     def execute(self, context):
-        importUtils.import_default_env_scale_guide('6_1_scaleman.obj')
+        import_utils.import_default_env_scale_guide('6_1_scaleman.obj')
         return {'FINISHED'}
 
 
@@ -85,7 +85,7 @@ class ImportMeshFBXOBJ(bpy.types.Operator):
     import_path_str: bpy.props.StringProperty(name="")
 
     def execute(self, context):
-        importUtils.import_fbx_obj(self.import_path_str)
+        import_utils.import_fbx_obj(self.import_path_str)
         return {'FINISHED'}
 
 
@@ -103,15 +103,4 @@ classes = (ImportGuide_5_6_ScaleMan,
            )
 
 
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    # Unregister Operators
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
-
+register, unregister = bpy.utils.register_classes_factory(classes)

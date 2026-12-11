@@ -16,8 +16,8 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
-from ....blenderUtils.operatorUtils import op_exists
+from bpy.props import BoolProperty
+from ....core.operator_utils import op_exists
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG
@@ -83,11 +83,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-def unregister():
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

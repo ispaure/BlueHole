@@ -38,7 +38,7 @@ Blender stay absent from the profile until explicitly set.
 ## Editor API
 
 Use [keymaps_register.deluxe_profile()](../keymaps/keymaps_register.py) from the
-Blender main thread after configuring Deluxe. The [editor fixture](../tests/fixtures/deluxe_keymaps_category08/editor.json)
+Blender main thread after configuring Deluxe. The [editor fixture](../tests/deluxe/fixtures/deluxe_keymaps_category08/editor.json)
 has a shared input across two scopes, Boolean command variants, a disabled
 category and a provider command.
 

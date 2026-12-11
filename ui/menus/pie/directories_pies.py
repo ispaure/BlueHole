@@ -16,9 +16,7 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ....Lib.commonUtils.runtime.diagnostics import *
-from ....debug.debug_flags import *
-from ....preferences.prefs import *
+from ....core.prefs import prefs
 from .entries import addon_entries
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -74,23 +72,4 @@ classes = (
 )
 
 
-def register():
-    log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', 'Registering...')
-
-    for cls in classes:
-        bpy.utils.register_class(cls)
-        if is_verbose(VERBOSE_UI):
-            log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', f'Registered: {cls.__name__}')
-
-    log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', 'Registration complete')
-
-
-def unregister():
-    log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', 'Unregistering...')
-
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
-        if is_verbose(VERBOSE_UI):
-            log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', f'Unregistered: {cls.__name__}')
-
-    log(Severity.DEBUG, f'{TOOL_NAME} Pie Menus', 'Unregistration complete')
+register, unregister = bpy.utils.register_classes_factory(classes)

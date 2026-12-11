@@ -15,52 +15,19 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....core.registration import module_registrar
 
 from . import (
     VIEW3D_MT_add,
-    OUTLINER_MT_object
+    OUTLINER_MT_object,
 )
-
-# ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
-
-TOOL_NAME = 'Append Menus'
-
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-APPEND_MENU_MODULES = (
-    VIEW3D_MT_add,
-    OUTLINER_MT_object
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_label(module) -> str:
-    return module.__name__.split('.')[-1]
 
 # ----------------------------------------------------------------------------------------------------------------------
 # REGISTER / UNREGISTER
 
+TOOL_NAME = 'Append Menus'
 
-def register():
-    log(Severity.DEBUG, TOOL_NAME, 'Registering...')
-
-    for menu in APPEND_MENU_MODULES:
-        menu.register()
-        log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_label(menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Registration complete')
-
-
-def unregister():
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistering...')
-
-    for menu in reversed(APPEND_MENU_MODULES):
-        menu.unregister()
-        log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_label(menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistration complete')
+register, unregister = module_registrar(TOOL_NAME, (
+    VIEW3D_MT_add,
+    OUTLINER_MT_object,
+))

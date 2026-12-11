@@ -103,11 +103,4 @@ classes = (WM_OT_BH_editor_select_more, WM_OT_BH_editor_select_less,
            WM_OT_BH_uv_select_more, WM_OT_BH_uv_select_less)
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-def unregister():
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

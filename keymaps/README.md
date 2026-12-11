@@ -23,6 +23,8 @@ The runtime has explicit boundaries:
 | `deluxe_profiles.py`, `preview_state.py` | Transaction coordination and cached editor read model |
 | `registration.py` | Execute context-preserving plan deltas and own temporary stock adjustments |
 | `keymap_utils.py`, `default_bindings.py` | Native ownership, readback, independent disables and cleanup |
+| `runtime/` | `keymap_utils` implementation, bottom-up: `state` (shared registries), `native` (RNA access, snapshots, merged updates), `cleanup`, `assignments`, `overrides`, `features` (handles and reconciliation) |
+| `editor/` | The Preferences binding editor: read model, operators and drawing |
 | `keymaps_register.py` | Main-thread lifecycle, bounded reconciliation and the unload barrier |
 
 Normal saves go to Blender's `CONFIG/bluehole/keymaps.json`, outside the addon.
@@ -37,7 +39,7 @@ catalog. Boolean edits reuse validated metadata; structural edits validate the
 schema and changed RNA before applying. All edits retain order within affected
 native contexts. The runtime never installs or stamps a saved `userpref.blend`.
 Disables are independent rules: an unavailable addition cannot turn its source
-back on. UI menu actions stay in `actions/` and declare no shortcut bindings.
+back on. UI menu actions stay in `ui/actions/` and declare no shortcut bindings.
 
 `dispatch-chains.json` records 39 reviewed chains and their semantic signatures.
 Its evidence level is structural order, not a claim that every provider dispatch

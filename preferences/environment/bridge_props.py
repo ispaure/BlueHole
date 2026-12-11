@@ -16,9 +16,9 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
-from ...Lib.commonUtils.runtime.platform import *
-from ..prefs import *
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from ...pipeline.environment import platform_paths
+from ...core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG
@@ -422,350 +422,154 @@ def label_row(path, prop, row, label=''):
     row.prop(path, prop, text='')
 
 
+def _row(column, enabled):
+    row = column.row()
+    row.enabled = enabled
+    return row
+
+
+def _draw_toggle_with_operator(column, bridge, enabled, toggle, toggle_text, operator):
+    row = _row(column, enabled)
+    row.prop(bridge, toggle, text=toggle_text)
+    if getattr(prefs().bridge, toggle):
+        row.prop(bridge, operator, text='Operator IDName')
+
+
+def _draw_platform_path(column, bridge, enabled, base, text):
+    _row(column, enabled).prop(bridge, platform_paths.field_name(base), text=text)
+
+
+def _draw_source_content(column, bridge, enabled):
+    _row(column, enabled).prop(bridge, platform_paths.field_name('sc_path'), text='Source Content')
+    _row(column, enabled).prop(bridge, platform_paths.field_name('sc_path', alternate=True),
+                               text='Source Content (Alternate)')
+
+
+def _draw_asset_pipeline_overrides(layout, bridge, enabled):
+    column = layout.box().column()
+    _row(column, enabled).label(text='EXPORT PIPELINE OVERRIDES')
+    _draw_toggle_with_operator(column, bridge, enabled, 'enable_pre_export_override',
+                               'Enable Pre-Export Validation', 'op_pre_export_override')
+    _draw_toggle_with_operator(column, bridge, enabled, 'enable_post_export_override',
+                               'Enable Post-Export Validation', 'op_post_export_override')
+
+
+def _draw_unreal(layout, bridge, enabled):
+    box = layout.box()
+    column = box.column()
+    _draw_source_content(column, bridge, enabled)
+
+    # Blender export behavior
+    row = _row(column, enabled)
+    row.prop(bridge, 'ue_bridge_zero_root_transform', text='Zero Root Transform on Export')
+    row.prop(bridge, 'ue_bridge_include_animation', text='Include Animation')
+    _row(column, enabled).prop(bridge, 'ue_use_mesh_modifiers', text='Use Mesh Modifiers')
+
+    # Unreal import / build settings
+    unreal_column = box.box().column()
+    _row(unreal_column, enabled).label(text='UNREAL IMPORT / BUILD SETTINGS')
+    row = _row(unreal_column, enabled)
+    row.prop(bridge, 'ue_automated', text='Automated Import')
+    row.prop(bridge, 'ue_import_textures', text='Import Textures')
+    row.prop(bridge, 'ue_import_materials', text='Import Materials')
+    row = _row(unreal_column, enabled)
+    row.prop(bridge, 'ue_compute_weighted_normals', text='Compute Weighted Normals')
+    row.prop(bridge, 'ue_recompute_normals', text='Recompute Normals')
+    row.prop(bridge, 'ue_recompute_tangents', text='Recompute Tangents')
+    _row(unreal_column, enabled).prop(bridge, 'ue_enable_nanite', text='Enable Nanite')
+    if prefs().bridge.ue_enable_nanite:
+        row = _row(unreal_column, enabled)
+        row.prop(bridge, 'ue_nanite_keep_triangle_percent', text='Keep Triangle Percent')
+        row.prop(bridge, 'ue_nanite_trim_relative_error', text='Trim Relative Error')
+        _row(unreal_column, enabled).prop(bridge, 'ue_nanite_fallback_target', text='Fallback Target')
+
+    # Export pipeline overrides
+    column = box.box().column()
+    _row(column, enabled).label(text='EXPORT PIPELINE OVERRIDES')
+    _draw_toggle_with_operator(column, bridge, enabled, 'ue_enable_send_override',
+                               'Override Send to Unreal', 'ue_op_send_override')
+
+    # General Unreal overrides
+    column = box.box().column()
+    _row(column, enabled).label(text='GENERAL UNREAL OVERRIDES')
+    _draw_toggle_with_operator(column, bridge, enabled, 'ue_enable_rename_override',
+                               'Override Rename in Unreal', 'ue_op_rename_override')
+    _draw_toggle_with_operator(column, bridge, enabled, 'ue_enable_exec_code_override',
+                               'Override Code Execution in Unreal', 'ue_op_exec_code_override')
+
+    # Remote execution settings (only used when no code execution override is set)
+    column = box.box().column()
+    _row(column, enabled).label(text='UNREAL PYTHON REMOTE EXECUTION SETTINGS')
+    if not prefs().bridge.ue_enable_exec_code_override:
+        row = _row(column, enabled)
+        row.prop(bridge, 'ue_remote_exec_multicast_group_endpoint_address')
+        row.prop(bridge, 'ue_remote_exec_multicast_group_endpoint_port')
+        _row(column, enabled).prop(bridge, 'ue_remote_exec_multicast_bind_address')
+        row = _row(column, enabled)
+        row.prop(bridge, 'ue_remote_exec_command_endpoint_address')
+        row.prop(bridge, 'ue_remote_exec_command_endpoint_port')
+    else:
+        _row(column, enabled).label(text='Unavailable when an override for unreal code execution is set.', icon='ERROR')
+
+
+def _draw_unity(layout, bridge, enabled):
+    column = layout.box().column()
+    _draw_source_content(column, bridge, enabled)
+    _draw_platform_path(column, bridge, enabled, 'unity_assets_path', 'Unity Assets')
+
+    row = _row(column, enabled)
+    row.prop(bridge, 'unity_bridge_zero_root_transform', text='Zero Root Transform on Export')
+    row.prop(bridge, 'unity_bridge_include_animation', text='Include Animation')
+    row = _row(column, enabled)
+    row.prop(bridge, 'unity_forward_axis', text='Forward Axis')
+    row.prop(bridge, 'unity_up_axis', text='Up Axis')
+    _row(column, enabled).prop(bridge, 'unity_use_mesh_modifiers', text='Use Mesh Modifiers')
+
+
+def _draw_godot(layout, bridge, enabled):
+    column = layout.box().column()
+    _draw_source_content(column, bridge, enabled)
+    _draw_platform_path(column, bridge, enabled, 'godot_project_root_path', 'Godot Project Root')
+    _row(column, enabled).prop(bridge, 'godot_use_mesh_modifiers', text='Use Mesh Modifiers')
+    _row(column, enabled).prop(bridge, 'godot_export_format', text='Godot Export Format')
+
+    export_format = prefs().bridge.godot_export_format
+    if export_format in {'fbx', 'gltf', 'glb'}:
+        row = _row(column, enabled)
+        row.prop(bridge, 'godot_bridge_zero_root_transform', text='Zero Root Transform on Export')
+        row.prop(bridge, 'godot_bridge_include_animation', text='Include Animation')
+    if export_format == 'fbx':
+        row = _row(column, enabled)
+        row.prop(bridge, 'godot_forward_axis', text='Forward Axis')
+        row.prop(bridge, 'godot_up_axis', text='Up Axis')
+
+
+ENGINE_DRAWERS = {'unreal': _draw_unreal, 'unity': _draw_unity, 'godot': _draw_godot}
+
+
+def _draw_loose_mesh(layout, bridge, enabled):
+    column = layout.box().column()
+    _row(column, enabled).label(text='Exports each selected mesh as its own file. No prefixes or container structure required.')
+    _row(column, enabled).prop(bridge, 'exp_select_zero_root_transform', text='Zero Root Transform on Export')
+
+
 def draw(preference, context, layout):
+    bridge = preference.bridge
+    enabled = prefs().general.active_environment != 'default'
 
-    # Lay out environment settings
-    enable_rows = prefs().general.active_environment != 'default'
+    # Container group tabs. This panel keeps settings shared by every Asset Container type
+    # (Hierarchy/Mesh/Collection); Loose Mesh is the batch export of individual meshes.
+    _row(layout, enabled).prop(bridge, 'active_container_group_tab', expand=True)
 
-    # -------------------------------------------------------------------------------------------------
-    # CONTAINER GROUP TABS (Asset Containers / Loose Mesh)
-    # Note: This file keeps settings shared across all Asset Container types (Hierarchy/Mesh/Collection).
-    # -------------------------------------------------------------------------------------------------
-    row = layout.row()
-    row.enabled = enable_rows
-    row.prop(preference.bridge, 'active_container_group_tab', expand=True)
-
-    active_group = preference.bridge.active_container_group_tab
-
-    # -------------------------------------------------------------------------------------------------
-    # ASSET CONTAINERS (Engine Bridge Settings)
-    # -------------------------------------------------------------------------------------------------
-    if active_group == 'ASSET':
-
-        # ---------------------------------------------------------------------------------------------
-        # EXPORT PIPELINE OVERRIDES
-        # ---------------------------------------------------------------------------------------------
-        box_pipeline = layout.box()
-        column = box_pipeline.column()
-
-        row = column.row()
-        row.enabled = enable_rows
-        row.label(text='EXPORT PIPELINE OVERRIDES')
-
-        # Pre-Export Validation
-        row = column.row()
-        row.enabled = enable_rows
-        row.prop(preference.bridge, 'enable_pre_export_override', text='Enable Pre-Export Validation')
-
-        if prefs().bridge.enable_pre_export_override:
-            row.prop(preference.bridge, 'op_pre_export_override', text='Operator IDName')
-
-        # Post-Export Validation
-        row = column.row()
-        row.enabled = enable_rows
-        row.prop(preference.bridge, 'enable_post_export_override', text='Enable Post-Export Validation')
-
-        if prefs().bridge.enable_post_export_override:
-            row.prop(preference.bridge, 'op_post_export_override', text='Operator IDName')
-
-        # ---------------------------------------------------------------------------------------------
-        # ENGINE (Asset Containers)
-        # ---------------------------------------------------------------------------------------------
-        row = layout.row()
-        row.enabled = enable_rows
-        row.prop(preference.bridge, 'active_game_engine', text='Selected Game Engine')
-
-        match prefs().bridge.active_game_engine:
-
-            # -----------------------------------------------------------------------------------------
-            # UNREAL
-            # -----------------------------------------------------------------------------------------
-            case 'unreal':
-                box = layout.box()
-                column = box.column()
-
-                # Source Content paths (per-OS)
-                match get_os():
-                    case OS.WIN:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_alternate', text='Source Content (Alternate)')
-
-                    case OS.MAC:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac_alternate', text='Source Content (Alternate)')
-
-                    case OS.LINUX:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux_alternate', text='Source Content (Alternate)')
-
-                # Blender export behavior
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_bridge_zero_root_transform', text='Zero Root Transform on Export')
-                row.prop(preference.bridge, 'ue_bridge_include_animation', text='Include Animation')
-
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_use_mesh_modifiers', text='Use Mesh Modifiers')
-
-                # -----------------------------------------------------------------------------------------
-                # UNREAL IMPORT / BUILD SETTINGS
-                # -----------------------------------------------------------------------------------------
-                box_unreal_settings = box.box()
-                unreal_column = box_unreal_settings.column()
-
-                row = unreal_column.row()
-                row.enabled = enable_rows
-                row.label(text='UNREAL IMPORT / BUILD SETTINGS')
-
-                # Import behavior
-                row = unreal_column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_automated', text='Automated Import')
-                row.prop(preference.bridge, 'ue_import_textures', text='Import Textures')
-                row.prop(preference.bridge, 'ue_import_materials', text='Import Materials')
-
-                # Mesh build settings
-                row = unreal_column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_compute_weighted_normals', text='Compute Weighted Normals')
-                row.prop(preference.bridge, 'ue_recompute_normals', text='Recompute Normals')
-                row.prop(preference.bridge, 'ue_recompute_tangents', text='Recompute Tangents')
-
-                # Nanite
-                row = unreal_column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_enable_nanite', text='Enable Nanite')
-
-                if prefs().bridge.ue_enable_nanite:
-                    row = unreal_column.row()
-                    row.enabled = enable_rows
-                    row.prop(preference.bridge, 'ue_nanite_keep_triangle_percent', text='Keep Triangle Percent')
-                    row.prop(preference.bridge, 'ue_nanite_trim_relative_error', text='Trim Relative Error')
-
-                    row = unreal_column.row()
-                    row.enabled = enable_rows
-                    row.prop(preference.bridge, 'ue_nanite_fallback_target', text='Fallback Target')
-
-                # -----------------------------------------------------------------------------------------
-                # EXPORT PIPELINE OVERRIDES
-                # -----------------------------------------------------------------------------------------
-                box_pipeline = box.box()
-                column = box_pipeline.column()
-
-                row = column.row()
-                row.enabled = enable_rows
-                row.label(text='EXPORT PIPELINE OVERRIDES')
-
-                # Send to Unreal
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_enable_send_override', text='Override Send to Unreal')
-
-                if prefs().bridge.ue_enable_send_override:
-                    row.prop(preference.bridge, 'ue_op_send_override', text='Operator IDName')
-
-                # -----------------------------------------------------------------------------------------
-                # GENERAL UNREAL OVERRIDES
-                # -----------------------------------------------------------------------------------------
-                box_general_overrides = box.box()
-                column = box_general_overrides.column()
-
-                row = column.row()
-                row.enabled = enable_rows
-                row.label(text='GENERAL UNREAL OVERRIDES')
-
-                # Rename in Unreal
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_enable_rename_override', text='Override Rename in Unreal')
-
-                if prefs().bridge.ue_enable_rename_override:
-                    row.prop(preference.bridge, 'ue_op_rename_override', text='Operator IDName')
-
-                # Execute Code in Unreal
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'ue_enable_exec_code_override', text='Override Code Execution in Unreal')
-
-                if prefs().bridge.ue_enable_exec_code_override:
-                    row.prop(preference.bridge, 'ue_op_exec_code_override', text='Operator IDName')
-
-                # -----------------------------------------------------------------------------------------
-                # REMOTE EXECUTION SETTINGS (WHEN OVERRIDE IS NOT SET)
-                # -----------------------------------------------------------------------------------------
-                box_remote_exec = box.box()
-                column = box_remote_exec.column()
-
-                row = column.row()
-                row.enabled = enable_rows
-                row.label(text='UNREAL PYTHON REMOTE EXECUTION SETTINGS')
-                if not prefs().bridge.ue_enable_exec_code_override:
-                    row = column.row()
-                    row.enabled = enable_rows
-                    row.prop(preference.bridge, 'ue_remote_exec_multicast_group_endpoint_address')
-                    row.prop(preference.bridge, 'ue_remote_exec_multicast_group_endpoint_port')
-                    row = column.row()
-                    row.enabled = enable_rows
-                    row.prop(preference.bridge, 'ue_remote_exec_multicast_bind_address')
-                    row = column.row()
-                    row.enabled = enable_rows
-                    row.prop(preference.bridge, 'ue_remote_exec_command_endpoint_address')
-                    row.prop(preference.bridge, 'ue_remote_exec_command_endpoint_port')
-                else:
-                    row = column.row()
-                    row.enabled = enable_rows
-                    row.label(text='Unavailable when an override for unreal code execution is set.', icon='ERROR')
-
-            # -----------------------------------------------------------------------------------------
-            # UNITY
-            # -----------------------------------------------------------------------------------------
-            case 'unity':
-                box = layout.box()
-                column = box.column()
-
-                # Source Content paths (per-OS)
-                match get_os():
-                    case OS.WIN:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_alternate', text='Source Content (Alternate)')
-
-                    case OS.MAC:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac_alternate', text='Source Content (Alternate)')
-
-                    case OS.LINUX:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux_alternate', text='Source Content (Alternate)')
-
-                # Unity Assets path (per-OS)
-                row = column.row()
-                row.enabled = enable_rows
-                match get_os():
-                    case OS.WIN:
-                        row.prop(preference.bridge, 'unity_assets_path', text='Unity Assets')
-                    case OS.MAC:
-                        row.prop(preference.bridge, 'unity_assets_path_mac', text='Unity Assets')
-                    case OS.LINUX:
-                        row.prop(preference.bridge, 'unity_assets_path_linux', text='Unity Assets')
-
-                # Export behavior
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'unity_bridge_zero_root_transform', text='Zero Root Transform on Export')
-                row.prop(preference.bridge, 'unity_bridge_include_animation', text='Include Animation')
-
-                # Axis conversion
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'unity_forward_axis', text='Forward Axis')
-                row.prop(preference.bridge, 'unity_up_axis', text='Up Axis')
-
-                # Use Mesh Modifiers
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'unity_use_mesh_modifiers', text='Use Mesh Modifiers')
-
-            # -----------------------------------------------------------------------------------------
-            # GODOT
-            # -----------------------------------------------------------------------------------------
-            case 'godot':
-                box = layout.box()
-                column = box.column()
-
-                # Source Content paths (per-OS)
-                match get_os():
-                    case OS.WIN:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_alternate', text='Source Content (Alternate)')
-
-                    case OS.MAC:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_mac_alternate', text='Source Content (Alternate)')
-
-                    case OS.LINUX:
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux', text='Source Content')
-                        row = column.row(); row.enabled = enable_rows
-                        row.prop(preference.bridge, 'sc_path_linux_alternate', text='Source Content (Alternate)')
-
-                # Godot Project Root Path (per-OS)
-                row = column.row()
-                row.enabled = enable_rows
-                match get_os():
-                    case OS.WIN:
-                        row.prop(preference.bridge, 'godot_project_root_path', text='Godot Project Root')
-                    case OS.MAC:
-                        row.prop(preference.bridge, 'godot_project_root_path_mac', text='Godot Project Root')
-                    case OS.LINUX:
-                        row.prop(preference.bridge, 'godot_project_root_path_linux', text='Godot Project Root')
-
-                # Use Mesh Modifiers
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'godot_use_mesh_modifiers', text='Use Mesh Modifiers')
-
-                # Format
-                row = column.row()
-                row.enabled = enable_rows
-                row.prop(preference.bridge, 'godot_export_format', text='Godot Export Format')
-
-                # Export Settings (Related to Format)
-                match prefs().bridge.godot_export_format:
-                    case 'fbx':
-                        # Export behavior
-                        row = column.row()
-                        row.enabled = enable_rows
-                        row.prop(preference.bridge, 'godot_bridge_zero_root_transform', text='Zero Root Transform on Export')
-                        row.prop(preference.bridge, 'godot_bridge_include_animation', text='Include Animation')
-
-                        # Axis conversion
-                        row = column.row()
-                        row.enabled = enable_rows
-                        row.prop(preference.bridge, 'godot_forward_axis', text='Forward Axis')
-                        row.prop(preference.bridge, 'godot_up_axis', text='Up Axis')
-
-                    case 'gltf' | 'glb':
-                        row = column.row()
-                        row.enabled = enable_rows
-                        row.prop(preference.bridge, 'godot_bridge_zero_root_transform', text='Zero Root Transform on Export')
-                        row.prop(preference.bridge, 'godot_bridge_include_animation', text='Include Animation')
-
-            case _:
-                # No valid engine selected.
-                pass
-
-    # -------------------------------------------------------------------------------------------------
-    # LOOSE MESH (Batch Export)
-    # -------------------------------------------------------------------------------------------------
-    elif active_group == 'LOOSE':
-
-        box = layout.box()
-        column = box.column()
-
-        row = column.row()
-        row.enabled = enable_rows
-        row.label(text='Exports each selected mesh as its own file. No prefixes or container structure required.')
-
-        row = column.row()
-        row.enabled = enable_rows
-        row.prop(preference.bridge, 'exp_select_zero_root_transform', text='Zero Root Transform on Export')
+    match bridge.active_container_group_tab:
+        case 'ASSET':
+            _draw_asset_pipeline_overrides(layout, bridge, enabled)
+            _row(layout, enabled).prop(bridge, 'active_game_engine', text='Selected Game Engine')
+            drawer = ENGINE_DRAWERS.get(prefs().bridge.active_game_engine)
+            if drawer is not None:
+                drawer(layout, bridge, enabled)
+        case 'LOOSE':
+            _draw_loose_mesh(layout, bridge, enabled)
 
 
 # ----------------------------------------------------------------------------------------------------------------------

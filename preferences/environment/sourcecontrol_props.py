@@ -16,9 +16,9 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
-from ...Lib.commonUtils.runtime.platform import *
-from ..prefs import *
+from bpy.props import BoolProperty, EnumProperty, StringProperty
+from ...Lib.commonUtils.runtime.platform import get_os, OS
+from ...core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG

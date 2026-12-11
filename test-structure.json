@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "roots": [
+    {"owner": "portable", "directory": "tests", "patterns": ["test*.py"]},
+    {"owner": "blender", "directory": "tests/blender", "patterns": ["blender_*.py"]}
+  ]
+}

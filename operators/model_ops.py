@@ -19,7 +19,6 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ..blenderUtils import importUtils
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -71,15 +70,4 @@ classes = (
 )
 
 
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    # Unregister Operators
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
-
+register, unregister = bpy.utils.register_classes_factory(classes)

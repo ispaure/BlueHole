@@ -59,7 +59,7 @@ readback. Generic iterable
 or set acceptance, pointer/collection support and capability policy are unchanged.
 The 69 portable regressions and five affected native assignment/readback/release
 cases pass, including edited-source preservation. Evidence is tracked in the
-[category receipt](deluxe-keymaps-category03.md). The original
+[category receipt](history/deluxe-keymaps-category03.md). The original
 brief 02 native receipt remains historical evidence for its recorded source.
 
 `KeymapScope` includes name, space, region, modal state and observable tool state.
@@ -142,7 +142,7 @@ merged updates fell from 807/807 to 2/1. Deluxe switch enable/disable measured
 identical before/after; all owned resources drained on unload, and a native
 Preferences edit survived refresh and toggling. These measurements use factory
 preferences without third-party providers. Reproduce with
-`tests/blender_keymap_performance.py`; logs and profiles are under ignored
+`tests/blender/blender_keymap_performance.py`; logs and profiles are under ignored
 `test-results/keymap-performance/`.
 
 One persistent watcher runs every 0.25 seconds when ready. Preference/keyconfig
@@ -263,7 +263,7 @@ disables automatic preference saving, denies network access and confines writes
 with macOS `sandbox-exec`. Only its own child processes and resources are cleaned.
 
 ```sh
-python3 tests/blender_keymap_runtime.py \
+python3 tests/blender/blender_keymap_runtime.py \
   --blender '/path/to/Blender.app/Contents/MacOS/Blender' \
   --provider-source '/path/to/installed/MACHIN3tools' \
   --test-minimum-version 4.5.1
@@ -273,7 +273,7 @@ The compatibility flag changes only the copied add-on minimum. The development
 branch still targets Blender 5.2.2. Native evidence here is Blender 4.5.1 LTS,
 build `b0a72b245dcf`; it is not a Blender 5.2.2 execution claim.
 
-The [sanitized integrated receipt](../tests/fixtures/deluxe_keymaps_runtime/integrated-native.json)
+The [sanitized integrated receipt](../tests/deluxe/fixtures/deluxe_keymaps_runtime/integrated-native.json)
 records the executed source/test hashes, cases and cleanup checks.
 Private process logs and disposable profiles stay under ignored `test-results/`.
 That historical source-active-bit suppression experiment was rejected. The

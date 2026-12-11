@@ -16,18 +16,13 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
+from bpy.props import EnumProperty, PointerProperty
 from bpy.types import AddonPreferences
 
-from ..Lib.commonUtils.runtime.diagnostics import *
+from ..Lib.commonUtils.runtime.diagnostics import log, Severity
 
 # Import Addon Properties
-from .addon import (
-    general_props,
-    keymap_props,
-    help_update_props,
-    thirdparty_props,
-)
+from .addon import general_props, keymap_props, help_update_props, thirdparty_props
 
 # Import Environment Properties
 from .environment import (
@@ -37,9 +32,9 @@ from .environment import (
     sourcecontrol_props
 )
 
-from ..environment import envManager
+from ..pipeline.environment import env_manager
 
-from .prefs import prefs, addon_module_name
+from ..core.prefs import prefs, addon_module_name
 
 # ----------------------------------------------------------------------------------------------------------------------
 # CONSTANTS
@@ -135,7 +130,7 @@ class BlueHole(AddonPreferences):
             row = column.row()
             row.operator('wm.set_active_environment', text='Set Active Env.', icon='PRESET')
             row.operator('wm.add_environment', text='Create Env.', icon='PRESET_NEW')
-            if len(envManager.get_env_lst_enum_property(exclude_default=True)) > 0:
+            if len(env_manager.get_env_lst_enum_property(exclude_default=True)) > 0:
                 row.operator('wm.delete_environment', text='Delete Env.', icon='REMOVE')
 
             if prefs().general.active_environment == 'default':

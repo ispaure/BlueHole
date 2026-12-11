@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "suites": [
+    {
+      "id": "portable.contracts",
+      "directory": "tests",
+      "groups": [
+        "check",
+        "portable.contracts"
+      ],
+      "interpreter": "project",
+      "timeout": 600,
+      "smoke_args": [
+        "--profile",
+        "smoke",
+        "--mode",
+        "fast"
+      ]
+    }
+  ],
+  "test_structure": {
+    "command": [
+      "-m",
+      "Scripts.test_structure",
+      "--check"
+    ],
+    "interpreter": "project"
+  }
+}

@@ -18,11 +18,11 @@ from pathlib import Path
 
 import bpy
 
-from ..Lib.commonUtils.runtime.diagnostics import *
+from ..Lib.commonUtils.runtime.diagnostics import log, Severity
 from . import keymap_utils
 from . import default_bindings
-from ..preferences.prefs import prefs
-from ..overlays.deluxe import applyDeluxePrefs
+from ..core.prefs import prefs
+from . import activation
 
 # ----------------------------------------------------------------------------------------------------------------------
 # CONSTANTS
@@ -70,10 +70,10 @@ def _preference_signature():
 
 def runtime_keymaps_allowed(context, settings):
     """Guard saved opt-ins and preset switches through Blender's own UI."""
-    if applyDeluxePrefs.legacy_preset_active(context):
+    if activation.legacy_preset_active(context):
         return False
     if settings.deluxe_configured:
-        return applyDeluxePrefs.uses_blender_keyconfig(context.window_manager.keyconfigs)
+        return activation.uses_blender_keyconfig(context.window_manager.keyconfigs)
     return not _legacy_profile
 
 
@@ -119,7 +119,7 @@ def _catalog_store():
 def set_authoring_mode(enabled):
     """Switch storage explicitly; unsaved drafts must be resolved first."""
     global _profile_store
-    from ..preferences.addon.keymaps import deluxe_editor_ops
+    from .editor import deluxe_editor_ops
     deluxe_editor_ops.require_saved_draft()
     old = bool(getattr(prefs().keymap, 'edit_shipped_defaults', False))
     _clear_categories()
@@ -253,7 +253,7 @@ def _watch_keymaps():
 def register():
     global _enabled, _legacy_profile
     _legacy_profile = (not prefs().keymap.deluxe_configured
-                       and applyDeluxePrefs.has_legacy_profile(bpy.context))
+                       and activation.has_legacy_profile(bpy.context))
     _enabled = True
     try:
         total = _apply_categories()

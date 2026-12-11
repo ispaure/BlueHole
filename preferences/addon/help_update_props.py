@@ -16,10 +16,10 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
+from bpy.props import BoolProperty, EnumProperty
 
-from ...blenderUtils import blenderFile
-from ...blenderUtils import addon_updates
+from ...core import blend_file
+from ...updates import addon_updates
 from ...Lib.commonUtils.configuration import legacy as configUtils
 
 
@@ -81,13 +81,13 @@ def draw(preference, context, layout):
 
     row = column.row()
     row.operator("wm.bh_open_url", text='Guide').url = configUtils.config_section_map(
-        blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'home'
+        blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'home'
     )
     row.operator("wm.bh_open_url", text='Keymaps').url = configUtils.config_section_map(
-        blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'keymaps'
+        blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'keymaps'
     )
     row.operator("wm.bh_open_url", text='Pie Menus').url = configUtils.config_section_map(
-        blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'pie_menus'
+        blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'pie_menus'
     )
 
     row = column.row()

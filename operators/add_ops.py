@@ -19,10 +19,10 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ..blenderUtils import objectUtils
-from ..blenderUtils.export.exportSettingsPresets import *
-from ..blenderUtils.export.model.assetContainerGroup import get_hierarchy_prefix_lst
-from ..preferences.prefs import *
+from ..pipeline.scene import object_utils
+from ..pipeline.export.export_settings_presets import log, Severity
+from ..pipeline.export.model.asset_container_group import get_hierarchy_prefix_lst
+from ..core.prefs import prefs
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -348,7 +348,7 @@ class SceneAddAssetHierarchy(bpy.types.Operator):
         if self.include_selected_obj:
             self.include_default_mesh = False
 
-        objectUtils.add_asset_hierarchy(
+        object_utils.add_asset_hierarchy(
             name_lst,
             self.include_default_mesh,
             self.include_selected_obj,
@@ -657,15 +657,4 @@ classes = (SceneAddAssetHierarchy,
            SceneAddAssetMesh)
 
 
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    # Unregister Operators
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
-
+register, unregister = bpy.utils.register_classes_factory(classes)

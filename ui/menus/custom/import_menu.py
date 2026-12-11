@@ -23,11 +23,11 @@ import bpy
 from pathlib import Path
 
 # Blue Hole
-from ....blenderUtils import blenderFile
+from ....pipeline.environment import env_manager
 from ....Lib.commonUtils.filesystem import files as fileUtils, directories as dirUtils
-from ....blenderUtils.uiUtils import show_label
+from ....core.ui_utils import show_label
 from ....operators import import_ops
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....Lib.commonUtils.runtime.diagnostics import log, Severity
 from typing import List
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -43,7 +43,7 @@ class BLUE_HOLE_MT_import(bpy.types.Menu):
         show_label('SCALE GUIDES', layout)
 
         # Get list of meshes in the current environment meshes folder
-        guide_mesh_dir_path: Path = blenderFile.get_default_env_msh_guides_path()
+        guide_mesh_dir_path: Path = env_manager.get_default_env_msh_guides_path()
         if os.path.isdir(str(guide_mesh_dir_path)):
             layout.separator()
 
@@ -78,14 +78,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

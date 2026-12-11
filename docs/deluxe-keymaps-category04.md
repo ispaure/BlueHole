@@ -2,7 +2,7 @@
 
 Brief 04 starts from `deb10aa1ddfdce9fce6a299336ce71b008288d3a` on
 `blender-5.2.2/alpha`. It uses the [01 ledger](deluxe-keymaps-baseline.md),
-[02 runtime](deluxe-keymaps-runtime.md), and [03 handoff](deluxe-keymaps-category03.md).
+[02 runtime](deluxe-keymaps-runtime.md), and [03 handoff](history/deluxe-keymaps-category03.md).
 The baseline reference is Blender 4.5.1 LTS.
 
 | Category | Editable bindings | Full-side exceptions | Groups |
@@ -16,7 +16,7 @@ merged reference contains 92 distinct rows whose counts exceed both the stock
 and preset/override-free controls. The other 218 are 130 stock-equal rows,
 nine provider-inherited rows, 39 stock-side reductions and 40 rows absent from
 both full and stock merged maps. The stock-side reductions and absent rows are
-listed by ID in the [bulk receipt](../tests/fixtures/deluxe_keymaps_category04/bulk-catalog.json).
+listed by ID in the [bulk receipt](../tests/deluxe/fixtures/deluxe_keymaps_category04/bulk-catalog.json).
 Ordinary assignments preserve inherited bindings and use the captured scope,
 event, activation and explicit preset properties. Merged-only deltas use the
 readable effective properties in the ledger.
@@ -41,7 +41,7 @@ Screen G remains with 05.
 
 ## Exact exceptions
 
-The [bulk receipt](../tests/fixtures/deluxe_keymaps_category04/bulk-catalog.json)
+The [bulk receipt](../tests/deluxe/fixtures/deluxe_keymaps_category04/bulk-catalog.json)
 gives each affected ledger ID, event, map, target, position and known competing
 IDs.
 

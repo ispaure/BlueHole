@@ -15,8 +15,7 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ....Lib.commonUtils.runtime.diagnostics import *
-from ....debug.debug_flags import *
+from ....core.registration import module_registrar
 
 from . import (
     add_pies,
@@ -32,14 +31,11 @@ from . import (
 )
 
 # ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
+# REGISTER / UNREGISTER
 
 TOOL_NAME = 'Pie Menus'
 
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-PIE_MODULES = (
+register, unregister = module_registrar(TOOL_NAME, (
     add_pies,
     curve_pies,
     directories_pies,
@@ -50,34 +46,4 @@ PIE_MODULES = (
     sculpt_pies,
     source_control_pies,
     uv_pies,
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_name(module) -> str:
-    return getattr(module, 'TOOL_NAME', module.__name__.split('.')[-1])
-
-# ----------------------------------------------------------------------------------------------------------------------
-# REGISTER / UNREGISTER
-
-
-def register():
-    log(Severity.DEBUG, TOOL_NAME, 'Registering Pie Menus...')
-
-    for pie in PIE_MODULES:
-        pie.register()
-        log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_name(pie)} Pie Menus')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Registration of Pie Menus completed!')
-
-
-def unregister():
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistering...')
-
-    for pie in reversed(PIE_MODULES):
-        pie.unregister()
-        log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_name(pie)} Pie Menus')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistration complete')
+))

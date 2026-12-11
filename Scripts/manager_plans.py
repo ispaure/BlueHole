@@ -24,38 +24,46 @@ def make_plan(operation, target, backend, values, source, tools_env, origins, se
     if release and pattern:
         raise ValueError('Release acceptance cannot use a focused test pattern.')
     from Scripts.release_adapter import artifact_name
-    from Scripts.build_retention import CHECK_RESULTS
+    from Scripts.build_retention import CHECK_RESULTS, enroll_preparation
     run = ROOT / (CHECK_RESULTS if operation == 'Check' else 'test-results/release') / uuid4().hex
+    # The run folder is the plan workspace: the Manager locks it for the whole operation (the
+    # lock retention checks), captures its test-route gates there while planning
+    # (test-route-<id>/source and reports), and package and acceptance read the portable
+    # report from it. Mark it now so retention also prunes plans that never run.
+    run.mkdir(parents=True)
+    enroll_preparation(run / 'plan')
     artifact = run / artifact_name()
-    checks, inspection, native = (run / name for name in ('checks.json', 'inspection.json', 'native.json'))
+    shared, inspection, native = (run / name for name in ('shared.json', 'inspection.json', 'native.json'))
     phases = []
     def validation(name, action, output, dependencies=(), extra=()):
         report = output.with_suffix('.xml')
         return Phase(name, (sys.executable, '-m', 'Scripts.validation', action, '--output', str(output),
-                           '--junit', str(report), *extra), str(ROOT), timeout=600 if action == 'portable' else 300,
+                           '--junit', str(report), *extra), str(ROOT), timeout=300,
                      dependencies=dependencies, environment=tools_env, artifacts=(str(report), str(output)),
                      artifact_types={str(report): 'junit'}, effect='test')
-    if suite != 'blender.integration':
-        extra = ('--pattern', pattern) if pattern else ()
-        phases.append(validation('portable-contracts', 'portable', checks, extra=extra))
+    # Portable tests are not planned here: build-project.json's test_route serves Test and
+    # gates every operation below on the structure check, smoke and full portable suite.
     if operation == 'Check':
-        if suite != 'portable.contracts':
-            phases.append(validation('blender-integration', 'native', native,
-                                     dependencies=tuple(phase.id for phase in phases)))
+        native_after = ()
+        if suite != 'blender.integration':
+            phases.append(validation('shared-copy', 'shared', shared))
+            native_after = ('shared-copy',)
+        phases.append(validation('blender-integration', 'native', native, native_after))
     else:
+        phases.append(validation('shared-copy', 'shared', shared))
         phases.append(Phase('package', (sys.executable, 'Scripts/release_adapter.py', 'package', '--output', str(artifact),
-            '--checks', str(checks)), str(ROOT), timeout=300, dependencies=('portable-contracts',), kind='build',
+            '--checks', str(run), '--shared', str(shared)), str(ROOT), timeout=300, dependencies=('shared-copy',), kind='build',
             environment=tools_env, artifacts=(str(artifact), str(artifact.with_suffix('.json'))), effect='build'))
         receipt_args = ('--receipt', str(artifact.with_suffix('.json')))
         phases.append(validation('package-inspection', 'inspect', inspection, ('package',), receipt_args))
         if release:
             phases.append(validation('blender-integration', 'native', native, ('package-inspection',), receipt_args))
             hosted = tools_env.get('BLUEHOLE_HOSTED_EVIDENCE', '')
-            evidence = ('--checks', str(checks), *receipt_args, '--inspection', str(inspection), '--native', str(native))
+            evidence = ('--checks', str(run), *receipt_args, '--inspection', str(inspection), '--native', str(native))
             if hosted:
                 evidence += ('--hosted', hosted)
             phases.append(validation('release-acceptance', 'acceptance', run / 'acceptance.json',
-                                     ('portable-contracts', 'package-inspection', 'blender-integration'), evidence))
+                                     ('package-inspection', 'blender-integration'), evidence))
             candidate = run / 'candidate.json'
             phases.append(Phase('release-review', (sys.executable, 'Scripts/release_adapter.py', 'prepare', *evidence,
                 '--tag', values['release_tag'], '--output', str(candidate)), str(ROOT), timeout=120,
@@ -67,7 +75,6 @@ def make_plan(operation, target, backend, values, source, tools_env, origins, se
                     dependencies=('release-review',), environment=tools_env, timeout=300, kind='distribution',
                     effect='upload', provider='github', artifacts=(str(run / 'draft-receipt.json'),)))
     return Plan('Blue Hole', operation, dict(source, destination='ispaure/BlueHole', channel='alpha',
-                test_suite=suite or 'full declared operation', focused_test_pattern=pattern, release_tag=values.get('release_tag','')), tuple(phases), str(ROOT / 'tmp/test-results/build-manager/workspace'),
+                test_suite=suite or 'full declared operation', focused_test_pattern=pattern, release_tag=values.get('release_tag','')), tuple(phases), str(run),
                 effect='test' if operation == 'Check' else 'build', secret_environment=secrets,
-                resource_locks=(str(run / 'operation.lock'),),
                 settings=dict(values=tools_env, origins=dict(origins, BLUEHOLE_MANAGER_SOURCE='captured source identity')))

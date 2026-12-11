@@ -16,7 +16,7 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
+from bpy.props import BoolProperty
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG
@@ -47,7 +47,7 @@ class KeymapPG(bpy.types.PropertyGroup):
 
 def draw(preference, context, layout):
     from ...keymaps import keymaps_register
-    from ...overlays.deluxe.applyDeluxePrefs import uses_blender_keyconfig
+    from ...keymaps.activation import uses_blender_keyconfig
 
     # -------------------------------------------------------------------------------------------------
     # KEYMAPS
@@ -70,7 +70,7 @@ def draw(preference, context, layout):
     if not keymaps_register.runtime_keymaps_allowed(context, settings):
         return
 
-    from .keymaps import deluxe_editor
+    from ...keymaps.editor import deluxe_editor
 
     deluxe_editor.draw(context, column_keymap, settings)
 
@@ -82,7 +82,7 @@ classes = (KeymapPG,)
 
 
 def register():
-    from .keymaps import deluxe_editor
+    from ...keymaps.editor import deluxe_editor
 
     for cls in classes:
         bpy.utils.register_class(cls)
@@ -90,7 +90,7 @@ def register():
 
 
 def unregister():
-    from .keymaps import deluxe_editor
+    from ...keymaps.editor import deluxe_editor
 
     deluxe_editor.unregister()
     for cls in reversed(classes):

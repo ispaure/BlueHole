@@ -25,7 +25,8 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ...Lib.commonUtils.runtime.diagnostics import *
+from ...Lib.commonUtils.runtime.diagnostics import Severity
+from ...core.registration import module_registrar
 
 from .custom import custom_menus_register
 from .append import append_menus_register
@@ -33,46 +34,13 @@ from .override import override_menus_register
 from .pie import pies_register
 
 # ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
+# REGISTER / UNREGISTER
 
 TOOL_NAME = 'Menus'
 
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-MENU_MODULES = (
+register, unregister = module_registrar(TOOL_NAME, (
     custom_menus_register,
     append_menus_register,
     override_menus_register,
     pies_register,
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_name(module) -> str:
-    return getattr(module, 'TOOL_NAME', module.__name__.split('.')[-1])
-
-# ----------------------------------------------------------------------------------------------------------------------
-# REGISTER / UNREGISTER
-
-
-def register():
-    log(Severity.INFO, TOOL_NAME, f'=== Registering {TOOL_NAME} ===')
-
-    for module in MENU_MODULES:
-        module.register()
-        log(Severity.INFO, TOOL_NAME, f'Registered: {_get_module_name(module)}')
-
-    log(Severity.INFO, TOOL_NAME, 'Registration complete')
-
-
-def unregister():
-    log(Severity.INFO, TOOL_NAME, f'=== Unregistering {TOOL_NAME} ===')
-
-    for module in reversed(MENU_MODULES):
-        module.unregister()
-        log(Severity.INFO, TOOL_NAME, f'Unregistered: {_get_module_name(module)}')
-
-    log(Severity.INFO, TOOL_NAME, 'Unregistration complete')
+), severity=Severity.INFO)

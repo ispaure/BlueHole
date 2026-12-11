@@ -32,13 +32,16 @@ from .Lib.commonUtils.runtime import diagnostics as debugUtils
 from .Lib.commonUtils.ui.diagnostics import present_diagnostic
 debugUtils.configure(project_prefix="Blue Hole", use_time_delta=False, presenter=present_diagnostic)
 
-from .wrappers.perforce import initialize_runtime as initialize_perforce_runtime
+from .integrations.perforce import initialize_runtime as initialize_perforce_runtime
 initialize_perforce_runtime()
 
-from .blenderUtils import callbacks, addon_callbacks, addon_updates
+from .integrations.source_control import handlers
+from .integrations import unreal
+from .core import events
+from .updates import addon_updates
 from .preferences import addon_prefs
 from .operators import operators_register
-from .environment import envManager
+from .pipeline.environment import env_manager
 from .ui.menus import menus_register
 from .keymaps import keymaps_register
 
@@ -75,8 +78,9 @@ def register():
     global _addon_registered, _post_register_wait
     _addon_registered = True
     _post_register_wait = 0.05
-    callbacks.register()
-    addon_callbacks.register()
+    handlers.register()
+    events.register()
+    unreal.register()
     addon_prefs.register()
     operators_register.register()
     menus_register.register()
@@ -99,7 +103,7 @@ def _post_register_init():
     if not _addon_registered:
         return None
 
-    from .preferences.prefs import prefs
+    from .core.prefs import prefs
 
     p = prefs()
 
@@ -129,9 +133,9 @@ def _post_register_init():
             _post_register_wait = min(2.0, _post_register_wait * 2)
             return _post_register_wait
 
-    envManager.if_current_env_missing_set_default()
+    env_manager.if_current_env_missing_set_default()
 
-    env_cls = envManager.get_env_from_prefs_active_env()
+    env_cls = env_manager.get_env_from_prefs_active_env()
     env_cls.set_pref_from_ini()
 
     if not bpy.app.timers.is_registered(update_env_timer):
@@ -159,8 +163,9 @@ def unregister():
     menus_register.unregister()
     operators_register.unregister()
     addon_prefs.unregister()
-    addon_callbacks.unregister()
-    callbacks.unregister()
+    unreal.unregister()
+    events.unregister()
+    handlers.unregister()
 
 
 def update_env_timer():
@@ -192,7 +197,7 @@ def update_env_timer():
     if not visible:
         return interval
 
-    env_cls = envManager.get_env_from_prefs_active_env()
+    env_cls = env_manager.get_env_from_prefs_active_env()
     env_cls.set_ini_from_pref(addon_preferences)
 
     return interval

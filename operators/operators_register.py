@@ -25,7 +25,8 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ..Lib.commonUtils.runtime.diagnostics import *
+from ..Lib.commonUtils.runtime.diagnostics import Severity
+from ..core.registration import module_registrar
 
 from . import (
     add_ops,
@@ -48,18 +49,15 @@ from . import (
     theme_ops,
     transform_ops,
     ui_ops,
-    update_ops
+    update_ops,
 )
 
 # ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
+# REGISTER / UNREGISTER
 
 TOOL_NAME = 'Operators'
 
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-OPERATOR_MODULES = (
+register, unregister = module_registrar(TOOL_NAME, (
     add_ops,
     box_xray_ops,
     directory_ops,
@@ -80,35 +78,5 @@ OPERATOR_MODULES = (
     theme_ops,
     transform_ops,
     ui_ops,
-    update_ops
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_label(module) -> str:
-    return module.__name__.split('.')[-1]
-
-# ----------------------------------------------------------------------------------------------------------------------
-# REGISTER / UNREGISTER
-
-
-def register():
-    log(Severity.INFO, TOOL_NAME, f'=== Registering {TOOL_NAME} ===')
-
-    for module in OPERATOR_MODULES:
-        module.register()
-        log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_label(module)}')
-
-    log(Severity.INFO, TOOL_NAME, 'Registration complete')
-
-
-def unregister():
-    log(Severity.INFO, TOOL_NAME, f'=== Unregistering {TOOL_NAME} ===')
-
-    for module in reversed(OPERATOR_MODULES):
-        module.unregister()
-        log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_label(module)}')
-
-    log(Severity.INFO, TOOL_NAME, 'Unregistration complete')
+    update_ops,
+), severity=Severity.INFO)

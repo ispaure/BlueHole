@@ -17,8 +17,8 @@ __status__ = 'Production'
 
 import bpy
 
-from bpy.props import *
-from ...environment import envManager
+from bpy.props import EnumProperty
+from ...pipeline.environment import env_manager
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG
@@ -31,7 +31,7 @@ show_verbose = True
 
 class GeneralPG(bpy.types.PropertyGroup):
     # Get list of environments
-    env_enum_prop_lst = envManager.get_env_lst_enum_property()
+    env_enum_prop_lst = env_manager.get_env_lst_enum_property()
 
     # Active Environment
     active_environment: EnumProperty(

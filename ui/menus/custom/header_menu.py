@@ -19,8 +19,9 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ....preferences.prefs import *
-from ....blenderUtils import blenderFile, addon_updates
+from ....core.prefs import prefs
+from ....core import blend_file
+from ....updates import addon_updates
 from ....operators import external_addon_ops, environment_ops
 from . import (
     containers_menu,
@@ -58,7 +59,7 @@ class BLUE_HOLE_MT_top_menu(bpy.types.Menu):
 
         # Export/Send only when engine selected AND scene saved
         engine_ok = prefs().bridge.active_game_engine != 'disabled'
-        scene_saved = blenderFile.has_blend_filepath()
+        scene_saved = blend_file.has_blend_filepath()
         if engine_ok and scene_saved:
             layout.menu(export_send_menus.BLUE_HOLE_MT_send.bl_idname, text=export_send_menus.BLUE_HOLE_MT_send.build_ui_label(), icon='UV_SYNC_SELECT')
             layout.menu(export_send_menus.BLUE_HOLE_MT_export.bl_idname, text='Export (to DIRECTORY)', icon='EXPORT')

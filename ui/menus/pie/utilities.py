@@ -12,11 +12,10 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-import bpy
-from typing import *
-from ....Lib.commonUtils.runtime.platform import *
+from typing import List
+from ....Lib.commonUtils.runtime.platform import get_os, OS
 from ....operators import external_addon_ops
-from ....blenderUtils.operatorUtils import op_exists
+from ....core.operator_utils import op_exists
 
 # ----------------------------------------------------------------------------------------------------------------------
 # HELPER FUNCTIONS

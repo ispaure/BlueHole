@@ -23,9 +23,23 @@ def suite_selection(suite, operation, target, pattern=''):
         rows = json.loads((ROOT / 'build-project.json').read_text())['test_suites']
         if not any(row['id'] == suite and target in row['platforms'] and operation in row['operations'] for row in rows):
             raise ValueError('Unsupported Blue Hole test suite for this operation.')
-    if pattern and (operation != 'Check' or suite not in {'', 'portable.contracts'}
-                    or not pattern.endswith('.py') or '/' in pattern or '\\' in pattern):
-        raise ValueError('Focused filename patterns apply only to portable Check; release gates cannot be narrowed.')
+    if pattern:
+        # Portable tests run as the Manager's test route, ahead of every operation; they are never narrowed.
+        raise ValueError('Focused test patterns are not offered; run one test file with unittest discovery instead.')
+
+
+ROUTE_REPORT = 'test-route-*/reports/portable.contracts.json'
+
+
+def portable_evidence(path):
+    """Return portable evidence: a JSON file, or the one test-route report inside a plan run folder."""
+    path = Path(path)
+    if not path.is_dir():
+        return path
+    found = sorted(path.glob(ROUTE_REPORT))
+    if len(found) != 1:
+        raise ValueError(f'Expected one portable test-route report in {path}, found {len(found)}.')
+    return found[0]
 
 
 def source():
@@ -78,14 +92,14 @@ def native_suite(junit, receipt=None):
             version = subprocess.check_output([str(binary), '--version'], text=True, timeout=30).splitlines()[0]
             if not re.match(r'^Blender 5\.2\.2(?:\s|$)', version):
                 raise ValueError('Native acceptance requires exact Blender 5.2.2.')
-            command = [sys.executable, 'tests/blender_addon_smoke.py', '--blender', str(binary)]
+            command = [sys.executable, 'tests/blender/blender_addon_smoke.py', '--blender', str(binary)]
             package = inspect_package(receipt) if receipt else None
             if package:
                 command += ['--package', package['artifact']]
             subprocess.run(command, cwd=ROOT, check=True, timeout=180)
             output = Path(junit).resolve().with_suffix('')
-            drivers = [('tests/blender_keymap_performance.py', 'keymaps', []),
-                       ('tests/blender_addon_update.py', 'reload', ['--local'])]
+            drivers = [('tests/blender/blender_keymap_performance.py', 'keymaps', []),
+                       ('tests/blender/blender_addon_update.py', 'reload', ['--local'])]
             for driver, label, options in drivers:
                 command = [sys.executable, driver, '--blender', str(binary),
                            '--output', str(output / label), *options]
@@ -117,9 +131,12 @@ def require_cases(evidence, expected_source, suite):
     if required and names != {required}:
         raise ValueError(suite + ': declared project case inventory differs.')
     if suite == 'portable.contracts':
-        shared = [name for name in expected if name.endswith('.SharedCopy.test_pinned_shared_copy')]
-        if len(shared) != 1 or sorted(set(expected) - set(shared)) != sorted(portable_case_ids()):
+        if evidence.get('profile', 'full') != 'full' or evidence.get('not_run'):
+            raise ValueError('Portable release evidence must come from the complete full-profile run.')
+        if sorted(expected) != sorted(portable_case_ids()):
             raise ValueError('Portable full-suite inventory differs; focused results cannot satisfy release acceptance.')
+    if suite == 'shared.copy' and names != {'test_pinned_shared_copy'}:
+        raise ValueError('shared.copy: declared project case inventory differs.')
 
 
 def portable_case_ids():
@@ -131,6 +148,7 @@ def release_acceptance(checks, receipt, inspection, native, hosted, *, expected_
     if current['dirty']:
         raise ValueError('Release acceptance requires exact clean committed source.')
     require_cases(checks, current, 'portable.contracts')
+    require_cases(receipt.get('shared') or {}, current, 'shared.copy')
     require_cases(inspection, current, 'package.inspection')
     require_cases(native, current, 'blender.integration')
     if (native.get('registration_tested') is not True
@@ -144,20 +162,26 @@ def release_acceptance(checks, receipt, inspection, native, hosted, *, expected_
             or hosted.get('platforms') != dict(macos='passed', linux='passed', windows='passed') or not hosted.get('run_id')):
         raise ValueError('Required exact-source hosted platform evidence is missing; no dispatch is implied.')
     return dict(schema=1, status='passed', source=current, artifact_sha256=receipt['sha256'],
-                suites=['portable.contracts', 'package.inspection', 'blender.integration'], hosted_run=hosted['run_id'])
+                suites=['portable.contracts', 'shared.copy', 'package.inspection', 'blender.integration'], hosted_run=hosted['run_id'])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['portable', 'native', 'inspect', 'acceptance'])
+    parser.add_argument('action', choices=['portable', 'shared', 'native', 'inspect', 'acceptance'])
     parser.add_argument('--junit', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--receipt', type=Path)
-    parser.add_argument('--checks', type=Path)
+    parser.add_argument('--checks', type=Path, help='Portable evidence JSON, or a plan run folder holding the test-route report')
+    parser.add_argument('--tests', default='tests', help='Test folder to discover (the test route passes its suite directory)')
     parser.add_argument('--inspection', type=Path)
     parser.add_argument('--native', type=Path)
     parser.add_argument('--hosted', type=Path)
     parser.add_argument('--pattern', default='test*.py')
+    parser.add_argument('--profile', choices=('smoke', 'daily', 'full'), default='full',
+                        help='Portable stages to run: smoke, daily (smoke + regression) or full')
+    parser.add_argument('--mode', choices=('fast', 'diagnostic'), default='diagnostic',
+                        help='fast stops after a failed smoke stage; diagnostic runs every selected case')
+    parser.add_argument('--fail-fast', action='store_true')
     args = parser.parse_args()
     from Scripts.build_retention import enroll_preparation
     enroll_preparation(args.output)
@@ -166,7 +190,11 @@ def main():
     try:
         if args.action == 'portable':
             from Scripts.release_adapter import checks
-            result = checks(junit=args.junit, pattern=args.pattern)
+            result = checks(junit=args.junit, tests=args.tests, pattern=args.pattern, profile=args.profile,
+                            mode=args.mode, fail_fast=args.fail_fast)
+        elif args.action == 'shared':
+            from Scripts.release_adapter import shared_copy
+            result = shared_copy(junit=args.junit)
         elif args.action == 'native':
             result = native_suite(args.junit, args.receipt)
         elif args.action == 'inspect':
@@ -177,7 +205,7 @@ def main():
                 def test_required_source_package_host_and_case_inventory(self):
                     hosted = json.loads(args.hosted.read_text()) if args.hosted else None
                     value.update(release_acceptance(*(json.loads(path.read_text()) for path in
-                        (args.checks, args.receipt, args.inspection, args.native)), hosted))
+                        (portable_evidence(args.checks), args.receipt, args.inspection, args.native)), hosted))
             outcome = run_suite(unittest.defaultTestLoader.loadTestsFromTestCase(ReleaseAcceptance), args.junit, 'release.acceptance', fail_on_skip=True)
             result = dict(outcome, **value)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

@@ -17,10 +17,8 @@ __status__ = 'Production'
 
 # Blender
 import bpy
-from bpy.props import *
-from ..blenderUtils.toolUtils import tool_set
-from ..Lib.commonUtils.runtime.diagnostics import *
-from ..preferences.prefs import prefs
+from ..core.tool_utils import tool_set
+from ..core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -88,12 +86,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

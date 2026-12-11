@@ -19,17 +19,15 @@ __status__ = 'Production'
 import bpy
 from typing import List, Type, Optional
 from pathlib import Path
-from bpy.props import StringProperty
 import os
-from ..Lib.commonUtils.runtime.diagnostics import *
-from ..blenderUtils.export import exportSettingsPresets
-from ..blenderUtils.export.model.container import ContainerDummy, Container
-from ..blenderUtils.export.model.containerGroup import ContainerGroup
-from ..blenderUtils import objectUtils
-from ..preferences.prefs import prefs
-from ..unrealUtils import renameUnreal, communicateUnreal
-from ..blenderUtils.export.model import containerUtils
-from ..wrappers.perforce import p4_file
+from ..Lib.commonUtils.runtime.diagnostics import log, Severity
+from ..pipeline.export import export_settings_presets
+from ..pipeline.export.model.container import ContainerDummy, Container
+from ..pipeline.scene import object_utils
+from ..core.prefs import prefs
+from ..integrations.unreal import rename_unreal, communicate_unreal
+from ..pipeline.export.model import container_utils
+from ..integrations.perforce import p4_file
 from ..Lib.commonUtils.filesystem import files as fileUtils
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -77,7 +75,7 @@ class BH_OT_rename_in_outliner_and_unreal(bpy.types.Operator):
             return {'CANCELLED'}
 
         # Test Unreal connection before asking for a new name
-        if not communicateUnreal.test_unreal_connection(silent=False):
+        if not communicate_unreal.test_unreal_connection(silent=False):
             return {'CANCELLED'}
 
         root_obj = self.get_hierarchy_root(obj)
@@ -119,10 +117,10 @@ class BH_OT_rename_in_outliner_and_unreal(bpy.types.Operator):
             return {'CANCELLED'}
 
         # This is for unreal, get unreal settings
-        export_settings = exportSettingsPresets.get_export_settings(exportSettingsPresets.ExportSettingsPreset.UNREAL)
+        export_settings = export_settings_presets.get_export_settings(export_settings_presets.ExportSettingsPreset.UNREAL)
 
         # Get all the valid container groups
-        container_groups: List[Type] = containerUtils.get_container_groups_all()
+        container_groups: List[Type] = container_utils.get_container_groups_all()
 
         # Set the groups to have all the containers in the scene
         container_grp_cls_lst = []
@@ -132,7 +130,7 @@ class BH_OT_rename_in_outliner_and_unreal(bpy.types.Operator):
             container_grp_cls_lst.append(container_grp_cls)
 
         # Get the upmost root of the current object (all hierarchies have a root object)
-        root_obj = objectUtils.get_obj_upmost_parent(obj)
+        root_obj = object_utils.get_obj_upmost_parent(obj)
 
         # Make sure that this lines up with an existing asset container
         found_container: Optional[Container] = None
@@ -180,7 +178,7 @@ class BH_OT_rename_in_outliner_and_unreal(bpy.types.Operator):
             return {'CANCELLED'}
 
         # Rename in UE
-        result = renameUnreal.trigger_unreal_rename(before_uasset_path, after_uasset_path)
+        result = rename_unreal.trigger_unreal_rename(before_uasset_path, after_uasset_path)
 
         if not result:
             # If not result / unsuccessful, revert the name on the asset
@@ -270,12 +268,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

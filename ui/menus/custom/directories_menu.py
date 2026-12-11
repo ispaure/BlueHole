@@ -19,12 +19,12 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ....blenderUtils.uiUtils import show_label
+from ....core.ui_utils import show_label
 from ....operators import directory_ops, external_addon_ops
-from ....preferences.prefs import *
-from ....blenderUtils import blenderFile
+from ....core.prefs import prefs
+from ....core import blend_file
+from ....pipeline.environment import platform_paths
 import os
-from ....Lib.commonUtils.runtime.diagnostics import *
 
 # ----------------------------------------------------------------------------------------------------------------------
 # MENUS
@@ -39,7 +39,7 @@ class BLUE_HOLE_MT_directories(bpy.types.Menu):
 
         # SCENE
         show_label('SCENE', layout)
-        if blenderFile.has_blend_filepath():
+        if blend_file.has_blend_filepath():
             layout.operator(directory_ops.OpenSceneFolder.bl_idname, icon='FILE_FOLDER')
             layout.operator(directory_ops.OpenReferencesFolder.bl_idname, icon='FILE_FOLDER')
             layout.operator(directory_ops.OpenResourcesFolder.bl_idname, icon='FILE_FOLDER')
@@ -56,15 +56,16 @@ class BLUE_HOLE_MT_directories(bpy.types.Menu):
 
         # ENGINE
         if prefs().bridge.active_game_engine in ['unreal', 'unity', 'godot']:
-            if os.path.exists(prefs().bridge.sc_path) or os.path.exists(prefs().bridge.sc_path_alternate) or os.path.exists(prefs().bridge.sc_path_mac) or os.path.exists(prefs().bridge.sc_path_mac_alternate) or os.path.exists(prefs().bridge.sc_path_linux) or os.path.exists(prefs().bridge.sc_path_linux_alternate):
+            bridge = prefs().bridge
+            if any(map(os.path.exists, platform_paths.any_platform_values(bridge, 'sc_path', alternate=True))):
                 layout.separator()
                 show_label('ENGINE', layout)
                 layout.operator(directory_ops.OpenSourceContentPath.bl_idname, icon='FILE_FOLDER')
             if prefs().bridge.active_game_engine == 'unity':
-                if os.path.exists(prefs().bridge.unity_assets_path) or os.path.exists(prefs().bridge.unity_assets_path_mac) or os.path.exists(prefs().bridge.unity_assets_path_linux):
+                if any(map(os.path.exists, platform_paths.any_platform_values(bridge, 'unity_assets_path'))):
                     layout.operator(directory_ops.OpenUnityAssetsPath.bl_idname, icon='FILE_FOLDER')
             if prefs().bridge.active_game_engine == 'godot':
-                if os.path.exists(prefs().bridge.godot_project_root_path) or os.path.exists(prefs().bridge.godot_project_root_path_mac) or os.path.exists(prefs().bridge.godot_project_root_path_linux):
+                if any(map(os.path.exists, platform_paths.any_platform_values(bridge, 'godot_project_root_path'))):
                     layout.operator(directory_ops.OpenGodotProjectRootPath.bl_idname, icon='FILE_FOLDER')
 
         # SOURCE CONTROL
@@ -89,14 +90,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

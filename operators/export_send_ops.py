@@ -22,16 +22,16 @@ from bpy.props import BoolProperty, EnumProperty, StringProperty
 # Blue Hole
 from typing import Optional, Type
 
-from ..blenderUtils.export.assetHierarchy.containerGroup import AssetHierarchyContainerGroup
-from ..blenderUtils.export.assetCollection.containerGroup import AssetCollectionContainerGroup
-from ..blenderUtils.export.assetMesh.containerGroup import AssetMeshContainerGroup
-from ..blenderUtils.export.exportSettingsPresets import *
-from ..blenderUtils.export.looseMesh.containerGroup import batch_export_loose_mesh
-from ..blenderUtils.export.model import containerUtils
-from ..blenderUtils import addon_callbacks
+from ..pipeline.export.asset_hierarchy.container_group import AssetHierarchyContainerGroup
+from ..pipeline.export.asset_collection.container_group import AssetCollectionContainerGroup
+from ..pipeline.export.asset_mesh.container_group import AssetMeshContainerGroup
+from ..pipeline.export.export_settings_presets import ExportSettingsPreset, get_export_settings, log, Severity
+from ..pipeline.export.loose_mesh.container_group import batch_export_loose_mesh
+from ..pipeline.export.model import container_utils
+from ..core import events
 from ..Lib.commonUtils import ui
-from ..preferences.prefs import *
-from ..unrealUtils import communicateUnreal
+from ..core.prefs import prefs
+from ..integrations.unreal import communicate_unreal
 
 # ----------------------------------------------------------------------------------------------------------------------
 # INTERNAL HELPERS
@@ -224,7 +224,7 @@ class BH_OT_export_containers(bpy.types.Operator):
                 return {'CANCELLED'}
 
         # Which container group classes are included
-        groups = containerUtils.get_container_groups(
+        groups = container_utils.get_container_groups(
             include_hierarchy=self.include_hierarchy,
             include_collection=self.include_collection,
             include_mesh=self.include_mesh
@@ -250,7 +250,7 @@ class BH_OT_export_containers(bpy.types.Operator):
         silent_if_empty = len(groups) > 1
         success = False
 
-        addon_callbacks.emit_export_begin()
+        events.emit_export_begin()
 
         try:
             for group_cls in groups:
@@ -270,7 +270,7 @@ class BH_OT_export_containers(bpy.types.Operator):
             return {'FINISHED'}
 
         finally:
-            addon_callbacks.emit_export_end(success)
+            events.emit_export_end(success)
 
 
 class BH_OT_debug_unreal_exec_nodes(bpy.types.Operator):
@@ -279,7 +279,7 @@ class BH_OT_debug_unreal_exec_nodes(bpy.types.Operator):
     bl_description = "Searches for Unreal Remote Execution Nodes using multicast discovery."
 
     def execute(self, context):
-        communicateUnreal.debug_remote_nodes()
+        communicate_unreal.debug_remote_nodes()
         return {'FINISHED'}
 
 
@@ -357,11 +357,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-def unregister():
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

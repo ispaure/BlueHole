@@ -1,6 +1,6 @@
 # Blender 5.2.2 alpha packaging
 
-The adapter exposes Check, Package and Prepare GitHub release on
+The adapter exposes Test, Check, Package and Prepare GitHub release on
 `blender-5.2.2/alpha` only. Add-on 6.9.21 and Blender compatibility 5.2.2 are
 separate identities. No 4.5.1 source or beta/stable promotion is modified.
 
@@ -45,14 +45,16 @@ this exact-artifact approval.
 
 The descriptor declares `portable.contracts`, `blender.integration`,
 `package.inspection` and `release.acceptance`. Portable cases remain under `tests/`;
-Blender integration stays in `tests/blender_addon_smoke.py`, package checks stay
+Blender integration stays in `tests/blender/blender_addon_smoke.py`, package checks stay
 with the release adapter, and release acceptance stays in `Scripts/validation.py`.
 This maps existing owners into contracts, native, integration and acceptance groups
 without moving package code or introducing another runtime environment.
 
-Check without a suite now runs portable/shared-copy checks plus the supported
-Blender gate. Select Portable contracts for an explicitly portable-only result.
-Package runs the portable gates and inspects exact ZIP membership/checksums; it
+Every operation starts with the Build Manager's test route: the structure check,
+the smoke stage and the full portable suite (see `tests/README.md`). Test runs only
+those; the Portable contracts preset selects it. Check then runs the shared-copy
+check and the supported Blender gate.
+Package runs the shared-copy check and inspects exact ZIP membership/checksums; it
 remains a development package operation. Release preparation additionally installs
 that exact ZIP into the smoke test's isolated add-on directories, verifies Blender
 5.2.2, exercises enable/import/export/disable cleanup, and checks complete case
@@ -125,8 +127,9 @@ consumers, with each checkout, interpreter and candidate path recorded.
 ## Local package storage
 
 Blue Hole writes new Check reports under ignored `tmp/test-results/checks/`.
-Manager records new managed runs under `tmp/test-results/build-manager/` and
-includes the legacy `test-results/build-manager/` path in History.
+Manager records new managed runs under `tmp/build-manager/runs/` and still
+lists the earlier `tmp/test-results/build-manager/` and `test-results/build-manager/`
+runs in History.
 The cleanup dialog lists marked test preparations and package preparations.
 Package and release artifacts use `test-results/release/`. Each preparation
 folder uses the project's retention policy of three newest entries, seven days,

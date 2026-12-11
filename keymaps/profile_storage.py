@@ -7,7 +7,7 @@ the new release. Conflicts are returned to the UI, never silently discarded.
 from copy import deepcopy
 from dataclasses import dataclass
 
-from .deluxe_schema import (TABLES, ProfileError, assignment_required, identifier,
+from .deluxe_schema import (TABLES, assignment_required, identifier,
                             independent_commands, merge_profile, record, require,
                             same_value, validate_catalog)
 

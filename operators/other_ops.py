@@ -17,11 +17,11 @@ __status__ = 'Production'
 
 # Blender
 import bpy
-from bpy.props import *
+from bpy.props import BoolProperty, StringProperty
 from ..Lib.commonUtils.integrations.web import open_url
 from ..Lib.commonUtils.runtime.diagnostics import Severity, log
-from ..overlays.deluxe import applyDeluxePrefs
-from ..preferences.prefs import prefs
+from ..keymaps import activation
+from ..core.prefs import prefs
 from ..keymaps import keymap_utils
 from ..keymaps.event_overlap import events_overlap
 
@@ -70,9 +70,9 @@ class WM_OT_Apply_Deluxe_Prefs(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            applyDeluxePrefs.apply_deluxe_prefs(context, prefs().prefs)
+            activation.apply_deluxe_prefs(context, prefs().prefs)
         except Exception as error:
-            message = str(error) if isinstance(error, (ValueError, applyDeluxePrefs.ActivationError)) else (
+            message = str(error) if isinstance(error, (ValueError, activation.ActivationError)) else (
                 'Blender could not apply Deluxe keymaps. See the Blue Hole log and try again.')
             return _keymap_error(self, context, error, message)
         _report_keymap_preference(self, context, 'Blue Hole Keymaps & Pie Menus enabled.')
@@ -86,7 +86,7 @@ class WM_OT_Disable_Deluxe_Keymaps(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     def execute(self, context):
-        applyDeluxePrefs.disable_deluxe_keymaps(context, prefs().prefs)
+        activation.disable_deluxe_keymaps(context, prefs().prefs)
         _report_keymap_preference(self, context, 'Blue Hole Keymaps & Pie Menus disabled.')
         return {'FINISHED'}
 

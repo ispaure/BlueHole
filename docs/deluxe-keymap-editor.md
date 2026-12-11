@@ -180,7 +180,7 @@ removes the managed old module, and installs the newest declared-compatible
 package before launching. The Blue Hole automatic-update choice does not gate
 updates to other selected add-ons. An unselected add-on is not added on launch.
 
-`tests/blender_zenuv.py` exercised the actual Logistics legacy-to-extension
+`tests/blender/blender_zenuv.py` exercised the actual Logistics legacy-to-extension
 upgrade in disposable presets on Blender 4.5.1, 5.2.2 and 5.3.0. Native
 Ctrl+Shift+Wheel Left moved the UV cursor to (0, 1), and Ctrl+Shift+Alt+MMB
 fitted selected UVs into the fixture trim on all three. Both operator IDs and

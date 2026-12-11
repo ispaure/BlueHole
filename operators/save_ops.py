@@ -20,11 +20,11 @@ import os
 
 # Blender
 import bpy
-from bpy.props import *
+from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
 
 # Blue Hole
-from ..blenderUtils import sourceControlUtils, callbacks
+from ..integrations.source_control import source_control_utils, handlers
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -68,7 +68,7 @@ class BHSaveAsMainfile(bpy.types.Operator, ExportHelper):
 
         if os.path.exists(blend_path):
             # Existing destination: check source control before overwriting it.
-            sourceControlUtils.sc_check_blend(
+            source_control_utils.sc_check_blend(
                 blend_path,
                 allow_sync=False,
                 silent_mode=False,
@@ -76,9 +76,9 @@ class BHSaveAsMainfile(bpy.types.Operator, ExportHelper):
         else:
             # New destination: Blender has to create the file before it can
             # be processed by source control.
-            callbacks.CHECK_SC_AFTER_SAVE = True
+            handlers.CHECK_SC_AFTER_SAVE = True
 
-        callbacks.SKIP_NEXT_SAVE_PRE_SC_CHECK = True
+        handlers.SKIP_NEXT_SAVE_PRE_SC_CHECK = True
 
         return bpy.ops.wm.save_as_mainfile(
             'EXEC_DEFAULT',
@@ -99,12 +99,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
+register, unregister = bpy.utils.register_classes_factory(classes)

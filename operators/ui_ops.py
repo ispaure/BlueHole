@@ -17,7 +17,7 @@ __status__ = 'Production'
 
 # Blender
 import bpy
-from bpy.props import *
+from bpy.props import StringProperty
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -62,12 +62,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

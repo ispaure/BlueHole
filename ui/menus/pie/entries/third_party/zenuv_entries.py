@@ -15,8 +15,8 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ...utilities import *
-from ......Lib.commonUtils.runtime.platform import *
+from ...utilities import pie_op_or_disabled
+from ......Lib.commonUtils.runtime.platform import OS
 from ......operators.external_addon_ops import ZUV_OT_trim_mode
 
 # ----------------------------------------------------------------------------------------------------------------------

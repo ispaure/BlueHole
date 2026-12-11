@@ -21,14 +21,12 @@ import subprocess
 
 # Blender
 import bpy
-from bpy.props import *
 
 # Blue Hole
-from ..blenderUtils import blenderFile
-from ..environment import envManager, model
+from ..pipeline.environment import env_manager, model
 from ..Lib.commonUtils.integrations import web as webUtils
-from ..Lib.commonUtils.runtime.diagnostics import *
-from ..wrappers import sourceContentPath
+from ..Lib.commonUtils.runtime.diagnostics import log, Severity
+from ..pipeline.environment import source_content_path
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -36,7 +34,7 @@ from ..wrappers import sourceContentPath
 
 
 def deletable_env_items(self, context):
-    items = envManager.get_env_lst_enum_property(exclude_default=True)
+    items = env_manager.get_env_lst_enum_property(exclude_default=True)
     if not items:
         return [("NONE", "No environments to delete", "Only 'default' exists.")]
     return items
@@ -52,7 +50,7 @@ class WM_OT_SetActiveEnvironment(bpy.types.Operator):
     bl_description = 'Set the Active Environment, valid for this Blender session.'
     bl_options = {'INTERNAL'}
 
-    env_items_lst = envManager.get_env_lst_enum_property()
+    env_items_lst = env_manager.get_env_lst_enum_property()
     # Active Environment
     active_environment: bpy.props.EnumProperty(name="Active Environment",
                                      description="Defines the project directory structure.",
@@ -70,10 +68,10 @@ class WM_OT_SetActiveEnvironment(bpy.types.Operator):
         box.label(text='To save as default, save Blender Preferences.')
 
     def execute(self, context):
-        envManager.set_pref_current_env(self.active_environment)
-        env_cls = envManager.get_env_from_prefs_active_env()
+        env_manager.set_pref_current_env(self.active_environment)
+        env_cls = env_manager.get_env_from_prefs_active_env()
         env_cls.set_pref_from_ini()
-        sourceContentPath._valid_sc_path = None  # Reset currently found sc path (may now be out of date)
+        source_content_path._valid_sc_path = None  # Reset currently found sc path (may now be out of date)
         return {'FINISHED'}
 
     def invoke(self, context, event):
@@ -85,7 +83,7 @@ class WM_OT_AddEnvironment(bpy.types.Operator):
     bl_label = "Create an Environment"
     bl_options = {'INTERNAL'}
 
-    env_items_lst = envManager.get_env_lst_enum_property()
+    env_items_lst = env_manager.get_env_lst_enum_property()
 
     add_based_from_environment: bpy.props.EnumProperty(name="Environment",
                                                        description="Environment to base the new one from. "
@@ -141,7 +139,7 @@ class WM_OT_DeleteAnEnvironment(bpy.types.Operator):
         layout = self.layout
         box = layout.box()
 
-        items = envManager.get_env_lst_enum_property(exclude_default=True)
+        items = env_manager.get_env_lst_enum_property(exclude_default=True)
         if not items:
             box.label(text="No environments to delete (only 'default' exists).")
         else:
@@ -152,7 +150,7 @@ class WM_OT_DeleteAnEnvironment(bpy.types.Operator):
         box.label(text="You may want to save your scene before proceeding.")
 
     def invoke(self, context, event):
-        items = envManager.get_env_lst_enum_property(exclude_default=True)
+        items = env_manager.get_env_lst_enum_property(exclude_default=True)
         if not items:
             log(Severity.CRITICAL, "Delete Environment",
                 "Cannot delete an environment (no other environment than the default is there).")
@@ -181,7 +179,7 @@ class WM_OT_CustomizeEnvVariables(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     def execute(self, _context):
-        env_config_path = blenderFile.get_current_env_var_path()
+        env_config_path = env_manager.get_current_env_var_path()
         if sys.platform == 'win32':
             webUtils.open_url(env_config_path)
         else:
@@ -200,12 +198,4 @@ classes = (WM_OT_SetActiveEnvironment,
            )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
+register, unregister = bpy.utils.register_classes_factory(classes)

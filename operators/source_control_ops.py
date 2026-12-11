@@ -17,12 +17,13 @@ __status__ = 'Production'
 
 # Blender
 import bpy
-from bpy.props import *
+from bpy.props import StringProperty
 
 
 # Blue Hole
-from ..blenderUtils import sourceControlUtils, blenderFile
-from ..wrappers.perforce import p4_file
+from ..integrations.source_control import source_control_utils
+from ..core import blend_file
+from ..integrations.perforce import p4_file
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -34,7 +35,7 @@ class P4CheckOutCurrentScene(bpy.types.Operator):
     bl_label = "Check Out Current Blend Scene"
 
     def execute(self, context):
-        sourceControlUtils.sc_check_blend(blenderFile.get_blend_file_path(), allow_sync=False, silent_mode=False)
+        source_control_utils.sc_check_blend(blend_file.get_blend_file_path(), allow_sync=False, silent_mode=False)
         return {'FINISHED'}
 
 
@@ -44,7 +45,7 @@ class P4DisplayServerInfo(bpy.types.Operator):
     bl_label = "Display Server Info"
 
     def execute(self, context):
-        sourceControlUtils.sc_dialog_box_info()
+        source_control_utils.sc_dialog_box_info()
         return {'FINISHED'}
 
 
@@ -91,12 +92,4 @@ classes = (
 )
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
+register, unregister = bpy.utils.register_classes_factory(classes)

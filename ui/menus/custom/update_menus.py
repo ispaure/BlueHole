@@ -21,7 +21,7 @@ import bpy
 # Blue Hole
 from ....keymaps import keymaps_register
 from ....operators import other_ops
-from ....preferences.prefs import prefs
+from ....core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # MENUS
@@ -51,14 +51,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

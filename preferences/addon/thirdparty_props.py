@@ -16,7 +16,7 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
+from bpy.props import EnumProperty, PointerProperty
 
 from .thirdparty import (
     auto_constraints_props,

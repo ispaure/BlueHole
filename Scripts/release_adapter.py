@@ -14,40 +14,55 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+# The Manager's test route runs the portable suite on a captured copy of the checkout
+# and names the live checkout in BLUEHOLE_CHECKOUT. Source identity always describes
+# the live checkout; checks() proves the tested copy is byte-identical to it.
+CHECKOUT=Path(os.environ.get('BLUEHOLE_CHECKOUT') or ROOT).resolve()
 FILES={'__init__.py','LICENSE.md','url_database.ini'}
-DIRECTORIES={'actions','blenderUtils','debug','environment','keymaps','operators','overlays',
-             'preferences','ui','unrealUtils','wrappers','Lib','envFiles'}
+DIRECTORIES={'core','integrations','keymaps','operators','pipeline','preferences','ui','updates','Lib','envFiles'}
 EXCLUDE={'.git','.github','__pycache__','tests','test-results','tmp','.venv','docs','user_docs','.ruff_cache'}
 # Exclude legacy overlays even if an old payload has been restored locally.
 LEGACY_DELUXE_PAYLOAD=PurePosixPath('overlays/deluxe/payload')
 
 
 def git(*args):
-    return subprocess.check_output(['git','-C',str(ROOT),*args],text=True,timeout=60).strip()
+    return subprocess.check_output(['git','-C',str(CHECKOUT),*args],text=True,timeout=60).strip()
 
 
-def info():
-    for node in ast.parse((ROOT/'__init__.py').read_text()).body:
+def info(root=None):
+    for node in ast.parse(((root or ROOT)/'__init__.py').read_text()).body:
         if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='bl_info' for t in node.targets):
             return ast.literal_eval(node.value)
     raise ValueError('Missing literal bl_info.')
 
 
-def source_identity():
-    metadata=info();branch=git('branch','--show-current')
-    if branch!='blender-5.2.2/alpha' or tuple(metadata['blender'])!=(5,2,2):
-        raise ValueError('This adapter is limited to the existing Blender 5.2.2 alpha branch.')
-    names=git('ls-files','-c','-o','--exclude-standard','-z').split('\0')
+def _fingerprint(names,base):
     digest=hashlib.sha256()
     for name in sorted(set(names)):
         if not name:continue
-        path=ROOT/name;digest.update(name.encode())
+        path=base/name;digest.update(name.encode())
         if path.is_symlink():raise ValueError('Source symlinks are not accepted: '+name)
         digest.update(path.read_bytes() if path.is_file() else b'deleted')
+    return digest.hexdigest()
+
+
+def source_identity():
+    metadata=info(CHECKOUT);branch=git('branch','--show-current')
+    if branch!='blender-5.2.2/alpha' or tuple(metadata['blender'])!=(5,2,2):
+        raise ValueError('This adapter is limited to the existing Blender 5.2.2 alpha branch.')
+    names=git('ls-files','-c','-o','--exclude-standard','-z').split('\0')
     return dict(commit=git('rev-parse','HEAD'),branch=branch,dirty=bool(git('status','--porcelain')),
-                fingerprint=digest.hexdigest(),addon_version='.'.join(map(str,metadata['version'])),
+                fingerprint=_fingerprint(names,CHECKOUT),addon_version='.'.join(map(str,metadata['version'])),
                 blender_compatibility='.'.join(map(str,metadata['blender'])),
-                commonUtils=(ROOT/'Lib/commonUtils.revision').read_text().strip())
+                commonUtils=(CHECKOUT/'Lib/commonUtils.revision').read_text().strip())
+
+
+def require_tested_copy(identity):
+    """When tests run on a captured copy, every checkout file must match it byte for byte."""
+    if ROOT==CHECKOUT:return
+    names=git('ls-files','-c','-o','--exclude-standard','-z').split('\0')
+    if _fingerprint(names,ROOT)!=identity['fingerprint']:
+        raise ValueError('The tested copy differs from the checkout; list every checkout entry in test_route.source and plan again.')
 
 
 def artifact_name():
@@ -112,32 +127,51 @@ def test_storage():
     return path
 
 
-def checks(upstream=None, *, junit=None, pattern='test*.py'):
+def checks(*, junit=None, tests='tests', pattern='test*.py', profile='full', mode='diagnostic', fail_fast=False):
     before=source_identity()
     expected=os.environ.get('BLUEHOLE_MANAGER_SOURCE')
     if expected and json.loads(expected)!=before:raise ValueError('Source changed after manager planning; inspect a new plan.')
+    require_tested_copy(before)
     import unittest
     from uuid import uuid4
     from build_manager.reporting import run_suite
     report = Path(junit) if junit else test_storage() / (uuid4().hex + '-portable.xml')
+    from Scripts.test_structure import staged_suite
+    suite = staged_suite(unittest.defaultTestLoader.discover(str(ROOT / tests), pattern=pattern), profile,
+                         mode=mode, fail_fast=fail_fast)
+    result = run_suite(suite, report, 'portable.contracts', fail_on_skip=True)
+    result.update(profile=profile, mode=mode, fail_fast=fail_fast, excluded=suite.excluded, not_run=suite.not_run)
+    if result['status'] != 'passed':raise ValueError('Blue Hole portable tests failed; inspect the JUnit report.')
+    if source_identity()!=before:raise ValueError('Source changed during prerequisite checks.')
+    return dict(result,source=before,python=sys.version,interpreter=sys.executable,scope='portable add-on tests')
+
+
+def shared_copy(upstream=None, *, junit=None):
+    """Check the vendored commonUtils against its recorded upstream commit, as its own evidence."""
+    before=source_identity()
+    import unittest
+    from uuid import uuid4
+    from build_manager.reporting import run_suite
+    report = Path(junit) if junit else test_storage() / (uuid4().hex + '-shared.xml')
     class SharedCopy(unittest.TestCase):
         def test_pinned_shared_copy(self):
             check_shared(upstream or os.environ.get('BLUEHOLE_SHARED_SOURCE'))
-    suite = unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(SharedCopy),
-                               unittest.defaultTestLoader.discover(str(ROOT / 'tests'), pattern=pattern)])
-    result = run_suite(suite, report, 'portable.contracts', fail_on_skip=True)
-    if result['status'] != 'passed':raise ValueError('Blue Hole adapter prerequisites failed; inspect the JUnit report.')
-    if source_identity()!=before:raise ValueError('Source changed during prerequisite checks.')
-    return dict(result,source=before,python=sys.version,interpreter=sys.executable,scope='portable adapter tests and exact shared-copy check')
+    result = run_suite(unittest.defaultTestLoader.loadTestsFromTestCase(SharedCopy), report, 'shared.copy', fail_on_skip=True)
+    if result['status'] != 'passed':raise ValueError('The pinned shared-copy check failed; inspect the JUnit report.')
+    if source_identity()!=before:raise ValueError('Source changed during the shared-copy check.')
+    return dict(result,source=before,scope='vendored commonUtils equals its recorded commit')
 
 
-def package(destination,*,upstream=None,validation=None):
+def package(destination,*,upstream=None,validation=None,shared=None):
     before=source_identity()
     if validation is not None:
         if validation.get('status')!='passed' or validation.get('source')!=before or validation.get('python')!=sys.version or validation.get('interpreter')!=sys.executable:
             raise ValueError('Prerequisite evidence differs from this source or tooling environment.')
         evidence=validation
-    else:evidence=checks(upstream)
+    else:evidence=checks()
+    if shared is None:shared=shared_copy(upstream)
+    if shared.get('status')!='passed' or shared.get('source')!=before:
+        raise ValueError('Shared-copy evidence differs from this source.')
     expected=os.environ.get('BLUEHOLE_MANAGER_SOURCE')
     if expected and json.loads(expected)!=before:raise ValueError('Source changed after manager planning; inspect a new plan.')
     destination=Path(destination)
@@ -161,7 +195,7 @@ def package(destination,*,upstream=None,validation=None):
             for name,digest in manifest.items():
                 if hashlib.sha256(archive.read('BlueHole/'+name)).hexdigest()!=digest:raise ValueError('ZIP member differs.')
         receipt=dict(schema=1,artifact=str(destination.resolve()),sha256=hashlib.sha256(destination.read_bytes()).hexdigest(),
-                     source=before,checks=evidence,publishable=False,
+                     source=before,checks=evidence,shared=shared,publishable=False,
                      status='development package' if before['dirty'] else 'package; native and hosted acceptance required')
         destination.with_suffix('.json').write_text(json.dumps(receipt,indent=2)+'\n')
         return receipt
@@ -208,7 +242,7 @@ def prepare(receipt,tag,*,native=None,hosted=None,inspection=None):
     except (OSError, ValueError, KeyError, TypeError):
         gates.append('required-suite-inventory-and-exact-package-native-acceptance')
     return dict(schema=1,evidence=dict(native=native,hosted=hosted,portable=receipt.get('checks'),inspection=inspection),repository='ispaure/BlueHole',tag=tag,channel='alpha',prerelease=True,draft=True,
-                source=source,artifact=receipt['artifact'],sha256=receipt['sha256'],
+                source=source,artifact=receipt['artifact'],sha256=receipt['sha256'],shared=receipt.get('shared'),
                 publishable=not gates,blocked_gates=gates,effect='prepare only; no network or tag mutation',
                 future_channels={'beta':'not implemented','stable':'not implemented'})
 
@@ -255,13 +289,18 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['check','package','prepare'])
     parser.add_argument('--shared-source',type=Path)
-    parser.add_argument('--output',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--tag');parser.add_argument('--checks',type=Path)
+    parser.add_argument('--output',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--tag')
+    parser.add_argument('--checks',type=Path,help='Portable evidence JSON, or a plan run folder holding the test-route report')
+    parser.add_argument('--shared',type=Path,help='Shared-copy evidence JSON')
     parser.add_argument('--native', type=Path);parser.add_argument('--hosted', type=Path);parser.add_argument('--inspection', type=Path)
     args=parser.parse_args()
-    if args.action=='check':result=checks(args.shared_source)
+    if args.action=='check':result=dict(portable=checks(),shared=shared_copy(args.shared_source))
     elif args.action=='package':
         if not args.output:parser.error('--output is required')
-        result=package(args.output,upstream=args.shared_source,validation=json.loads(args.checks.read_text()) if args.checks else None)
+        from Scripts.validation import portable_evidence
+        result=package(args.output,upstream=args.shared_source,
+                       validation=json.loads(portable_evidence(args.checks).read_text()) if args.checks else None,
+                       shared=json.loads(args.shared.read_text()) if args.shared else None)
     else:
         if not args.receipt or not args.tag:parser.error('--receipt and --tag are required')
         result=prepare(json.loads(args.receipt.read_text()),args.tag,

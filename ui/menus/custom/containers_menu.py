@@ -20,7 +20,7 @@ import bpy
 
 # Blue Hole
 from ....operators import add_ops, external_addon_ops
-from ....preferences.prefs import *
+from ....core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # MENUS
@@ -80,14 +80,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

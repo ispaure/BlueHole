@@ -15,50 +15,17 @@ __status__ = 'Production'
 # ----------------------------------------------------------------------------------------------------------------------
 # IMPORTS
 
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....core.registration import module_registrar
 
 from . import (
-    file_menu_override
-)
-
-# ----------------------------------------------------------------------------------------------------------------------
-# CONSTANTS
-
-TOOL_NAME = 'Override Menus'
-
-# ----------------------------------------------------------------------------------------------------------------------
-# MODULES
-
-OVERRIDE_MENU_MODULES = (
     file_menu_override,
 )
 
 # ----------------------------------------------------------------------------------------------------------------------
-# HELPERS
-
-
-def _get_module_label(module) -> str:
-    return module.__name__.split('.')[-1]
-
-# ----------------------------------------------------------------------------------------------------------------------
 # REGISTER / UNREGISTER
 
+TOOL_NAME = 'Override Menus'
 
-def register():
-    log(Severity.DEBUG, TOOL_NAME, 'Registering...')
-
-    for menu in OVERRIDE_MENU_MODULES:
-        menu.register()
-        log(Severity.DEBUG, TOOL_NAME, f'Registered: {_get_module_label(menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Registration complete')
-
-
-def unregister():
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistering...')
-
-    for menu in reversed(OVERRIDE_MENU_MODULES):
-        menu.unregister()
-        log(Severity.DEBUG, TOOL_NAME, f'Unregistered: {_get_module_label(menu)}')
-
-    log(Severity.DEBUG, TOOL_NAME, 'Unregistration complete')
+register, unregister = module_registrar(TOOL_NAME, (
+    file_menu_override,
+))

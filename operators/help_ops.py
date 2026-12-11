@@ -21,7 +21,7 @@ import bpy
 # Blue Hole
 from ..Lib.commonUtils.integrations.web import open_url
 from ..Lib.commonUtils.configuration import legacy as configUtils
-from ..blenderUtils import blenderFile
+from ..core import blend_file
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -35,7 +35,7 @@ class OpenGuide(bpy.types.Operator):
     bl_description = 'Opens the Blue Hole Official Website'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'home'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'home'))
         return {'FINISHED'}
 
 
@@ -46,7 +46,7 @@ class OpenKeymapsList(bpy.types.Operator):
     bl_description = 'Opens the Keymaps List (Only available to Blue Hole Deluxe Users)'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'keymaps'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'keymaps'))
         return {'FINISHED'}
 
 
@@ -57,7 +57,7 @@ class OpenPieMenusList(bpy.types.Operator):
     bl_description = 'Opens the Pie Menus List (Only available to Blue Hole Deluxe Users with Pie Menu Editor addon)'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'BlueHoleWebsite', 'pie_menus'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'BlueHoleWebsite', 'pie_menus'))
         return {'FINISHED'}
 
 
@@ -68,7 +68,7 @@ class SubmitFeedback(bpy.types.Operator):
     bl_description = 'Send an email to Marc-André Voyer with feedback on Blue Hole'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Contact', 'mail'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Contact', 'mail'))
         return {'FINISHED'}
 
 
@@ -79,7 +79,7 @@ class JoinBHDiscord(bpy.types.Operator):
     bl_description = 'Opens a link to join the Blue Hole Discord Group'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Contact', 'discord'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Contact', 'discord'))
         return {'FINISHED'}
 
 
@@ -90,7 +90,7 @@ class SendToUnityDoc(bpy.types.Operator):
     bl_description = 'Opens the Documentation for the Blender to Unity Bridge'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Tutorial', 'unity_bridge'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Tutorial', 'unity_bridge'))
         return {'FINISHED'}
 
 
@@ -101,7 +101,7 @@ class SendToUnrealDoc(bpy.types.Operator):
     bl_description = 'Opens the documentation for the Blender to Unreal Bridge'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Tutorial', 'unreal_bridge'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Tutorial', 'unreal_bridge'))
         return {'FINISHED'}
 
 
@@ -112,7 +112,7 @@ class SendToGodotDoc(bpy.types.Operator):
     bl_description = 'Opens the documentation for the Blender to Godot Bridge'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Tutorial', 'godot_bridge'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Tutorial', 'godot_bridge'))
         return {'FINISHED'}
 
 
@@ -123,7 +123,7 @@ class PerforceDoc(bpy.types.Operator):
     bl_description = 'Opens the documentation for Perforce Integration'
 
     def execute(self, context):
-        open_url(configUtils.config_section_map(blenderFile.get_url_cfg_path(), 'Tutorial', 'perforce_setup'))
+        open_url(configUtils.config_section_map(blend_file.get_url_cfg_path(), 'Tutorial', 'perforce_setup'))
         return {'FINISHED'}
 
 
@@ -142,12 +142,4 @@ classes = (OpenGuide,
            PerforceDoc)
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
+register, unregister = bpy.utils.register_classes_factory(classes)

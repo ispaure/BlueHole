@@ -25,7 +25,7 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....Lib.commonUtils.runtime.diagnostics import log, Severity
 from ....operators import save_ops
 
 # ----------------------------------------------------------------------------------------------------------------------

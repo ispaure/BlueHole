@@ -18,7 +18,7 @@ The coordinator owns dispatch of the next brief.
 
 ## Evidence and reproduction
 
-The sanitized evidence lives in `tests/fixtures/deluxe_keymaps/`:
+The sanitized evidence lives in `tests/deluxe/fixtures/deluxe_keymaps/`:
 
 | Artifact | Purpose |
 | --- | --- |
@@ -37,9 +37,9 @@ From the repository root:
 ```sh
 python3 -m unittest discover -s tests -p 'test_keymap_baseline.py' -v
 mkdir -p tmp/test-results/deluxe-keymaps-baseline
-python3 tests/blender_keymap_baseline.py \
-  --compare tests/fixtures/deluxe_keymaps/sample-stock.json \
-            tests/fixtures/deluxe_keymaps/sample-full.json \
+python3 tests/blender/blender_keymap_baseline.py \
+  --compare tests/deluxe/fixtures/deluxe_keymaps/sample-stock.json \
+            tests/deluxe/fixtures/deluxe_keymaps/sample-full.json \
   --output tmp/test-results/deluxe-keymaps-baseline/sample-comparison.json
 ```
 
@@ -49,14 +49,14 @@ session**, after add-on and keyconfig readiness, the Python console can run:
 ```python
 import importlib.util
 from pathlib import Path
-spec = importlib.util.spec_from_file_location("baseline", REPOSITORY / "tests/blender_keymap_baseline.py")
+spec = importlib.util.spec_from_file_location("baseline", REPOSITORY / "tests/blender/blender_keymap_baseline.py")
 baseline = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(baseline)
 baseline.write_snapshot(OWNED_OUTPUT / "private-snapshot.json", baseline.capture_snapshot())
 ```
 
 `REPOSITORY` and `OWNED_OUTPUT` are resolved `Path` values. A prepared launch can
-equivalently use `--python tests/blender_keymap_baseline.py -- --capture OUTPUT`.
+equivalently use `--python tests/blender/blender_keymap_baseline.py -- --capture OUTPUT`.
 That CLI exports the state at invocation; it does not wait for registration or
 establish isolation. Use the timer/readiness procedure below for authoritative
 captures. Never treat factory background startup alone as reference evidence.

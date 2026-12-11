@@ -18,13 +18,13 @@ __status__ = 'Production'
 import bpy
 from typing import List, Optional
 from pathlib import Path
-from ....Lib.commonUtils.runtime.diagnostics import *
-from ....blenderUtils import blenderFile
-from ....blenderUtils.export import exportSettingsPresets
-from ....blenderUtils.export.model.container import ContainerDummy
+from ....Lib.commonUtils.runtime.diagnostics import log, Severity
+from ....core import blend_file
+from ....pipeline.export import export_settings_presets
+from ....pipeline.export.model.container import ContainerDummy
 from ....operators import rename_ops, external_addon_ops
-from ....preferences.prefs import prefs
-from ....wrappers.sourceContentPath import get_valid_source_content_path
+from ....core.prefs import prefs
+from ....pipeline.environment.source_content_path import get_valid_source_content_path
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -40,7 +40,7 @@ def draw_blue_hole_outliner_object_menu(self, context):
     # If the .blend file has never been saved, those paths may not be reliable.
     # In that case, do not show the Unreal rename section at all.
 
-    if not blenderFile.has_blend_filepath():
+    if not blend_file.has_blend_filepath():
         return
 
     # ------------------------------------------------------------------------------------------------------------------
@@ -125,8 +125,8 @@ def draw_blue_hole_outliner_object_menu(self, context):
     # Build a lightweight/dummy container for the root object so we can resolve where the matching Unreal asset
     # should exist on disk. This does not export anything; it is only used for path resolution.
 
-    export_settings = exportSettingsPresets.get_export_settings(
-        exportSettingsPresets.ExportSettingsPreset.UNREAL
+    export_settings = export_settings_presets.get_export_settings(
+        export_settings_presets.ExportSettingsPreset.UNREAL
     )
 
     container = ContainerDummy(root_obj, export_settings)

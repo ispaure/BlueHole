@@ -9,13 +9,17 @@
     "win32": ".venv/Scripts/python.exe"
   },
   "bridge": "Scripts/manager_bridge.py",
-  "results": "tmp/test-results/build-manager",
-  "legacy_results": ["test-results/build-manager"],
+  "results": "tmp/build-manager/runs",
+  "legacy_results": [
+    "tmp/test-results/build-manager",
+    "test-results/build-manager"
+  ],
   "capabilities": {
     "platforms": [
       "blender"
     ],
     "operations": [
+      "Test",
       "Check",
       "Package",
       "Prepare GitHub release",
@@ -47,10 +51,9 @@
       "backend": "Local"
     },
     "Portable contracts": {
-      "operation": "Check",
+      "operation": "Test",
       "platform": "blender",
-      "backend": "Local",
-      "suite": "portable.contracts"
+      "backend": "Local"
     },
     "Supported Blender native acceptance": {
       "operation": "Check",
@@ -74,15 +77,15 @@
   "test_suites": [
     {
       "id": "portable.contracts",
-      "label": "Portable contracts and pinned shared copy",
+      "label": "Portable add-on tests",
       "tier": "contracts",
       "platforms": [
         "blender"
       ],
       "operations": [
-        "Check"
+        "Test"
       ],
-      "description": "Actual portable unittest cases; no native acceptance is implied."
+      "description": "Structure check, smoke stage and full portable suite on a captured copy of the checkout; no native acceptance is implied."
     },
     {
       "id": "blender.integration",
@@ -94,7 +97,7 @@
       "operations": [
         "Check"
       ],
-      "description": "Requires an explicit supported binary and isolated user directories."
+      "description": "Requires an explicit supported binary and isolated user directories. Runs after the portable test gates."
     },
     {
       "id": "package.inspection",
@@ -106,7 +109,7 @@
       "operations": [
         "Package"
       ],
-      "description": "Complete portable gates, package allowlist and checksum verification."
+      "description": "Portable test gates, shared-copy check, package allowlist and checksum verification."
     },
     {
       "id": "release.acceptance",
@@ -119,9 +122,82 @@
         "Prepare GitHub release",
         "Reviewed GitHub draft"
       ],
-      "description": "Complete portable, package, exact-package native and hosted gates. Cannot be narrowed."
+      "description": "Portable test gates, shared copy, package, exact-package native and hosted gates. Cannot be narrowed."
     }
   ],
+  "test_route": {
+    "group": "check",
+    "runner": [
+      "-m",
+      "Scripts.validation",
+      "portable",
+      "--tests",
+      "{directory}"
+    ],
+    "report_args": [
+      "--junit",
+      "{junit}",
+      "--output",
+      "{json}"
+    ],
+    "interpreters": {
+      "project": {
+        "darwin": "{project}/.venv/bin/python",
+        "linux": "{project}/.venv/bin/python",
+        "win32": "{project}/.venv/Scripts/python.exe"
+      }
+    },
+    "environment": {
+      "BLUEHOLE_CHECKOUT": "{project}"
+    },
+    "inventory": {
+      "command": [
+        "-m",
+        "Scripts.test_structure",
+        "--inventory"
+      ],
+      "interpreter": "project",
+      "paths": "checkout"
+    },
+    "source": [
+      ".github",
+      ".gitignore",
+      "AGENTS.md",
+      "LICENSE.md",
+      "Lib",
+      "README.md",
+      "Scripts",
+      "__init__.py",
+      "build-manager-dependency.json",
+      "build-project.json",
+      "build-tests.json",
+      "core",
+      "docs",
+      "envFiles",
+      "integrations",
+      "keymaps",
+      "operators",
+      "overlays",
+      "pipeline",
+      "preferences",
+      "pyproject.toml",
+      "test-structure.json",
+      "tests",
+      "ui",
+      "updates",
+      "url_database.ini"
+    ],
+    "platforms": [
+      "blender"
+    ],
+    "operation": "Test",
+    "before": [
+      "Check",
+      "Package",
+      "Prepare GitHub release",
+      "Reviewed GitHub draft"
+    ]
+  },
   "adapter_actions": [
     "plan",
     "settings",

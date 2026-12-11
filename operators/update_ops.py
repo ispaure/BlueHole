@@ -1,6 +1,6 @@
 """Explicit user actions; automatic checks never install an update."""
 import bpy
-from ..blenderUtils import addon_updates
+from ..updates import addon_updates
 
 
 class BH_OT_check_update(bpy.types.Operator):

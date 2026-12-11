@@ -19,7 +19,7 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ..blenderUtils import sortUtils
+from ..pipeline.scene import sort_utils
 
 # ----------------------------------------------------------------------------------------------------------------------
 # OPERATORS
@@ -81,7 +81,7 @@ class SortSelectionOnWorldAxis(bpy.types.Operator):
 
     def execute(self, context):
         if self.settings=='1AXIS':
-            sortUtils.sort_selected(self.world_axis, self.distance)
+            sort_utils.sort_selected(self.world_axis, self.distance)
         elif self.settings=='2AXIS':
             pass
         return {'FINISHED'}
@@ -129,7 +129,7 @@ class SearchReplaceNameSelection(bpy.types.Operator):
     replace: bpy.props.StringProperty(name="Replace", description="String to replace.", default='')
 
     def execute(self, context):
-        sortUtils.search_replace_name_selected(self.search, self.replace)
+        sort_utils.search_replace_name_selected(self.search, self.replace)
         return {'FINISHED'}
 
     def invoke(self, context, event):
@@ -156,7 +156,7 @@ class BatchRenameSelection(bpy.types.Operator):
                                     default='Automatic')
 
     def execute(self, context):
-        sortUtils.batch_rename_selected(self.name, self.padding)
+        sort_utils.batch_rename_selected(self.name, self.padding)
         return {'FINISHED'}
 
     def invoke(self, context, event):
@@ -171,7 +171,7 @@ class FlipLastUnderscores(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     def execute(self, context):
-        sortUtils.flip_text_last_underscore()
+        sort_utils.flip_text_last_underscore()
         return {'FINISHED'}
 
 
@@ -185,12 +185,4 @@ classes = (SortSelectionOnWorldAxis,
            FlipLastUnderscores)
 
 
-def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)  # Unregister Operators
+register, unregister = bpy.utils.register_classes_factory(classes)

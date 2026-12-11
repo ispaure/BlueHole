@@ -16,8 +16,8 @@ __status__ = 'Production'
 # IMPORTS
 
 import bpy
-from bpy.props import *
-from ..prefs import *
+from bpy.props import StringProperty
+from ...core.prefs import prefs
 
 # ----------------------------------------------------------------------------------------------------------------------
 # DEBUG

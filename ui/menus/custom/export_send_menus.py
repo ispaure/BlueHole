@@ -19,10 +19,10 @@ __status__ = 'Production'
 import bpy
 
 # Blue Hole
-from ....blenderUtils.uiUtils import show_label
+from ....core.ui_utils import show_label
 from ....operators import directory_ops, export_send_ops, help_ops, external_addon_ops
-from ....preferences.prefs import *
-from ....Lib.commonUtils.runtime.diagnostics import *
+from ....core.prefs import prefs
+from ....Lib.commonUtils.runtime.diagnostics import log, Severity
 
 # ----------------------------------------------------------------------------------------------------------------------
 # MENUS
@@ -270,14 +270,4 @@ classes = (
 )
 
 
-# Register
-def register():
-    # Register Operators
-    for cls in classes:
-        bpy.utils.register_class(cls)
-
-
-# Unregister
-def unregister():
-    for cls in classes:
-        bpy.utils.unregister_class(cls)
+register, unregister = bpy.utils.register_classes_factory(classes)

@@ -3,7 +3,7 @@
 Brief 05 starts at `4d5162b92c762235e655f99b97227bdfec8cb905` on
 `blender-5.2.2/alpha`. The accepted evidence is
 `deluxe-baseline-2026-11-12-v1` from Blender 4.5.1 LTS. The
-[bulk receipt](../tests/fixtures/deluxe_keymaps_category05/bulk-catalog.json)
+[bulk receipt](../tests/deluxe/fixtures/deluxe_keymaps_category05/bulk-catalog.json)
 links the catalog, exceptions and retained stock reductions to the exact 01
 ledger IDs. Catalog records carry category, group, full reference map and item
 indices, and property source. Exception records add a reason and related row

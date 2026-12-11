@@ -70,10 +70,22 @@ keymaps and menu preferences belong to your Blender installation.
 
 ## Guides and development
 
-- [Environments](environment/README.md): storage, switching and setting mappings.
-- [Preferences](preferences/README.md), [keymaps](keymaps/README.md) and [Deluxe mode](overlays/deluxe/README.md).
-- [UI](ui/README.md) and [actions](actions/README.md): extending menus and commands.
-- [Perforce wrapper](wrappers/README.md): command results and file status.
+The add-on is layered; each package imports only from the ones below it
+(`tests/structure/test_import_boundaries.py` enforces this):
+
+| Package | Contents |
+| --- | --- |
+| `core/` | Preferences access, events and update guards, registration and UI helpers |
+| `pipeline/` | Environments, scene utilities and export containers |
+| `integrations/` | Perforce, source-control handlers and the Unreal bridge |
+| `keymaps/`, `updates/` | Keymap runtime and editor; the self-updater |
+| `preferences/`, `operators/`, `ui/` | Blender preferences, operators, menus and pies |
+| `Lib/` | Vendored `commonUtils` and Unreal remote execution |
+
+- [Environments](pipeline/environment/README.md): storage, switching and setting mappings.
+- [Preferences](preferences/README.md), [keymaps](keymaps/README.md) and [Deluxe mode](keymaps/deluxe_mode.md).
+- [UI](ui/README.md) and [actions](ui/actions/README.md): extending menus and commands.
+- [Perforce wrapper](integrations/README.md): command results and file status.
 - [commonUtils](Lib/commonUtils/README.md): the vendored shared utilities.
 
 Run `python -m unittest discover -s tests -v` for adapter checks outside Blender.
@@ -94,7 +106,9 @@ in the source checkout do not change the recorded shared revision.
 ## License
 
 MIT. Copyright © 2026 Marc-André Voyer.
-Third-party Blender Tools code retains its own license in `Lib/send2ue`.
+`Lib/unreal_remote_execution/remote_execution.py` is Epic Games' Unreal remote-execution
+client from the Send to Unreal add-on (MIT License, © Epic Games, Inc.), with Blue Hole
+changes listed in [its README](Lib/unreal_remote_execution/README.md).
 
 ## Alpha build tooling
 

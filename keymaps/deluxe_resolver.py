@@ -8,7 +8,7 @@ import bpy
 
 from . import keymap_utils as runtime
 from . import default_bindings
-from .catalog_plan import CatalogPlanner, profile_assignment_id
+from .catalog_plan import CatalogPlanner, profile_assignment_id  # noqa: F401  (re-exported as resolver.profile_assignment_id)
 from .provider_policy import command_addon
 from .deluxe_schema import (OPERATOR, ProfileError, SOURCE_ROLES, event_descriptor, properties, require, same_value,
                             scope_descriptor, selector_descriptor)
