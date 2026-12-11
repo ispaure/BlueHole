@@ -92,15 +92,18 @@ class NavigationTests(unittest.TestCase):
         sync = function('deluxe_editor_ops.py', 'sync_binding_rows')
         class Rows(list):
             def add(self):
-                row = SimpleNamespace()
+                row = Row()
                 self.append(row)
                 return row
+        class Row(SimpleNamespace):
+            target = ''
         view = SimpleNamespace(binding_rows=Rows(), rows_key='', binding_index=-1,
                                list_selection='', list_focus='')
         def rows():
             yield dict(kind='context', target='clicked')
             yield dict(kind='binding', target='selected')
             yield dict(kind='binding', target='other')
+            yield dict(kind='add', scope='[]', section='')
         sync(view, 'initial', rows, 'selected')
         self.assertEqual(view.binding_index, 1)
         sync(view, 'expanded', rows, 'selected', focus_context='clicked')

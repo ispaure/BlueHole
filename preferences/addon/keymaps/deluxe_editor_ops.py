@@ -237,8 +237,9 @@ def sync_binding_rows(view, key, rows, selection, *, focus_context='', reveal_se
             values_list = list(rows())
             # Preserve RNA row identities when just labels or status changed.
             # Expansion changes the sequence; rebuilding then keeps header focus.
+            # "Add" rows have no target; their identity is the empty string.
             same_rows = (len(view.binding_rows) == len(values_list) and all(
-                (row.kind, row.target) == (values['kind'], values['target'])
+                (row.kind, row.target) == (values['kind'], values.get('target', ''))
                 for row, values in zip(view.binding_rows, values_list)))
             if not same_rows:
                 view.binding_rows.clear()
