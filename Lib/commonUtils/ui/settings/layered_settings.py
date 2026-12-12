@@ -1,9 +1,30 @@
 """Explicit-save fields for repository defaults or sparse personal overrides."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from configparser import Error
 from .. import pyside as qt
 from ..appearance.typography import point_size
 from ..pyside.wheel_policy import install_value_wheel_policy
-from ...configuration.ini_schema import key_type, mode_choices, parse_value
+from ...configuration.ini_schema import key_type, mode_choices, parse_value, string_list
+import json
+
+
+def _string_list(value):
+    try:
+        return string_list(value)
+    except ValueError:
+        return None
 from ..appearance.styling import STYLE_FIELDS, validate_style
 from ..appearance.font_families import supported_font_family
 from .font_preview import FontPreview
@@ -98,8 +119,7 @@ class LayeredSettingsEditor(qt.QWidget):
             if self.only_sections is not None and section not in self.only_sections:
                 continue
             if section not in forms:
-                scroll = qt.QScrollArea()
-                scroll.setWidgetResizable(True)
+                scroll = qt.resizable_scroll_area()
                 body = qt.QWidget()
                 forms[section] = qt.QFormLayout(body)
                 forms[section].setFieldGrowthPolicy(qt.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -162,6 +182,12 @@ class LayeredSettingsEditor(qt.QWidget):
             self._select_font(control, value)
             control.currentTextChanged.connect(lambda v, c=control, i=identity:
                 self._edit(i, '' if c.currentIndex() == 0 and v == 'Automatic' else v))
+        elif control is None and kind == 'list-str' and _string_list(value) is not None:
+            # One row per item instead of ["a", "b"] typed by hand.
+            from .list_editor import ListEditor
+            control = ListEditor('Add an item')
+            control.setValues(_string_list(value))
+            control.changed.connect(lambda c=control, i=identity: self._edit(i, json.dumps(c.values())))
         elif control is None:
             if '\n' in value:
                 control = qt.QPlainTextEdit(value)

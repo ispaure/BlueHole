@@ -1,5 +1,17 @@
 """Root-bounded folder breadcrumbs and back/forward history."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from pathlib import Path
 from shiboken6 import isValid
 from .. import pyside as qt
@@ -8,19 +20,26 @@ from .controls import navigation_button
 
 class BreadcrumbSeparator(qt.QWidget):
     """Font-independent chevron, vertically centered on every platform."""
+    WIDTH = 14
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(14)
+        self.setFixedWidth(self.WIDTH)
         self.setSizePolicy(qt.QSizePolicy.Policy.Fixed, qt.QSizePolicy.Policy.Expanding)
         self.setAttribute(qt.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
     def paintEvent(self, event):
         with qt.QPainter(self) as painter:
-            painter.setRenderHint(qt.QPainter.RenderHint.Antialiasing)
-            painter.setPen(qt.QPen(self.palette().color(qt.QPalette.ColorRole.PlaceholderText), 1.5))
-            x, y = self.width()/2, self.height()/2
-            painter.drawLine(qt.QPointF(x-2,y-4), qt.QPointF(x+2,y))
-            painter.drawLine(qt.QPointF(x+2,y), qt.QPointF(x-2,y+4))
+            self.paint_chevron(painter, self.width(), self.height(),
+                               self.palette().color(qt.QPalette.ColorRole.PlaceholderText))
+
+    @staticmethod
+    def paint_chevron(painter, width, height, color):
+        painter.setRenderHint(qt.QPainter.RenderHint.Antialiasing)
+        painter.setPen(qt.QPen(color, 1.5))
+        x, y = width / 2, height / 2
+        painter.drawLine(qt.QPointF(x - 2, y - 4), qt.QPointF(x + 2, y))
+        painter.drawLine(qt.QPointF(x + 2, y), qt.QPointF(x - 2, y + 4))
 
 
 class BreadcrumbBar(qt.QWidget):
@@ -39,11 +58,9 @@ class BreadcrumbBar(qt.QWidget):
         self.root_button.setToolButtonStyle(qt.Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.layout.addWidget(self.root_button)
         self.root_button.clicked.connect(lambda: self.requested.emit(self.paths[0]) if self.paths else None)
-        self.scroll = qt.QScrollArea()
-        self.scroll.setFrameShape(qt.QFrame.Shape.NoFrame)
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setVerticalScrollBarPolicy(qt.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setHorizontalScrollBarPolicy(qt.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        no_scroll_bar = qt.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        self.scroll = qt.resizable_scroll_area(
+            framed=False, horizontal_policy=no_scroll_bar, vertical_policy=no_scroll_bar)
         self.scroll.setSizePolicy(qt.QSizePolicy.Policy.Expanding, qt.QSizePolicy.Policy.Fixed)
         self.scroll.viewport().setAutoFillBackground(False)
         self.scroll.setAutoFillBackground(False)

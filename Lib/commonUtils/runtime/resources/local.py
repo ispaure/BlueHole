@@ -1,4 +1,17 @@
 """Rooted local resource provider; no application or encryption policy."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime
@@ -49,7 +62,10 @@ class LocalFiles:
 
     def _locate(self, path):
         file = self._guard(self._physical(path))
-        folder = self._guard(self._physical(path, True))
+        folder = self._physical(path, True)
+        if file == folder:
+            return file
+        folder = self._guard(folder)
         if file != folder and file.exists() and folder.exists():
             raise ValueError('Ambiguous file and folder names.')
         return file if file.exists() else folder
@@ -171,6 +187,17 @@ class LocalFiles:
         if (self.private or self.storage_namespace != 'local'
                 or type(self)._physical is not LocalFiles._physical
                 or type(self).rename is not LocalFiles.rename):
+            return None
+        return self._locate(path)
+
+    def sqlite_local_path(self, path, *, writable=False):
+        """Explicit SQLite access for this ordinary local provider only.
+
+        Subclasses (including encoded or mapped stores) must opt in themselves;
+        replacement capability and a physical root do not imply SQLite safety.
+        The browser separately checks host policy, mounts, file type and access.
+        """
+        if type(self) is not LocalFiles or self.private or self.storage_namespace != 'local':
             return None
         return self._locate(path)
 

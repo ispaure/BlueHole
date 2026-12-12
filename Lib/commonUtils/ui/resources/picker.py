@@ -1,4 +1,17 @@
 """One provider-backed browser for Open and Save As; hosts supply storage leases."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from pathlib import Path
 from .. import pyside as qt
 from .browser import ResourceBrowser
@@ -130,6 +143,13 @@ class ResourcePicker(qt.QDialog):
         if not self.provider or not self.browser or self.browser.operation.busy or self.operation.busy:
             return
         directory = self.provider.relative(self.browser.navigation.directory)
+        if self.mode == 'folder':
+            rows = self.browser.selected_rows()
+            if rows:
+                if len(rows) != 1 or not rows[0]['directory']:
+                    self.notice.setText('Select one folder.')
+                    return
+                directory = rows[0]['path']
         name = self.name.text()
         self.storage.setEnabled(False)
         self.browser.setEnabled(False)

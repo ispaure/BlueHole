@@ -1,4 +1,17 @@
 """Destination-local screens; native Back never closes an open document."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import weakref
 import toga
 from toga.style import Pack
@@ -20,7 +33,7 @@ def apple_delegate():
                 owner = self.owner
                 if owner is not None and not owner.changing:
                     adapter = owner.host.adapter
-                    if (navigation == adapter.controller.moreNavigationController
+                    if (adapter.is_more_navigation(navigation)
                             and adapter.is_destination_controller(controller)):
                         adapter.controller.navigationController_willShowViewController_animated_(navigation, controller, animated)
 

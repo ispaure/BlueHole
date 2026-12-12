@@ -1,5 +1,17 @@
 """Verified provisioning preserves existing files on failure/cancellation."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -57,6 +69,20 @@ class DownloadTests(unittest.TestCase):
                     provision(spec, self.path)
             self.assertEqual(self.path.read_bytes(), b'previous executable')
             self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_partial_archive_reports_response_metadata_without_installing(self):
+        data = self.archive[:12]
+        response = Response(data)
+        response.status = 206
+        response.headers.update({'Content-Range': 'bytes 0-11/200', 'Content-Type': 'application/zip'})
+        with patch('commonUtils.runtime.streams.downloads.urlopen', return_value=response):
+            with self.assertRaisesRegex(ValueError, 'SHA-256 verification') as failure:
+                provision(self.spec, self.path)
+        for evidence in ('HTTP=206', 'received_bytes=12', "content_length='12'",
+                         "content_range='bytes 0-11/200'", "content_type='application/zip'",
+                         'expected_sha256=' + self.spec.sha256, 'actual_sha256=' + hashlib.sha256(data).hexdigest()):
+            self.assertIn(evidence, str(failure.exception))
+        self.assertFalse(self.path.exists())
 
     def test_cancellation_keeps_old_file(self):
         self.path.parent.mkdir()

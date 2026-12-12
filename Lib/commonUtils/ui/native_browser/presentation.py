@@ -1,8 +1,22 @@
 """Native list/tile browser over the portable browse tree; no Qt or disk probes."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from ...search.policy import SEARCH_DEBOUNCE_SECONDS
 import asyncio
 import inspect
 from threading import Event
+from time import monotonic
 
 import toga
 from toga.style import Pack
@@ -31,6 +45,7 @@ class NativeBrowser:
         self.search_epoch = 0
         self.searching = False
         self.search_cancelled = Event()
+        self._dismissed_cached_paths = set()
         self.navigation_busy = False
         self.back_button = toga.Button('Back', on_press=self.go_back, enabled=False, style=Pack(height=44))
         self.search = toga.TextInput(placeholder='Search this folder and its subfolders', on_change=self.query_changed, style=Pack(height=44, flex=1))
@@ -86,6 +101,7 @@ class NativeBrowser:
         if location is not None and location != self.location:
             self.search.value = ''
         self.search_cancelled.set()
+        self._dismissed_cached_paths.clear()
         self.search_epoch += 1
         self.searching = False
         self.search_provider, self.search_directory = provider, directory
@@ -96,22 +112,27 @@ class NativeBrowser:
             self.history.visit(location)
         self.back_button.enabled = self.on_navigate is not None and self.history.previous() is not None
 
-    def set_tree(self, tree):
+    def set_tree(self, tree, *, preserve=False):
         """Publish a prepared portable snapshot, including non-filesystem identities."""
+        position = getattr(self, 'vertical_position', None) if preserve else None
+        selected = self.selected if preserve and self.selected in tree.entries else None
         self._cancel()
         self.closed = self.work.closed = False
         # Only retain covers that this snapshot certifies as unchanged.
         valid = {(entry.identity, entry.revision) for entry in tree.entries.values() if entry.revision is not None}
         self.work.prune(valid)
         self.tree = tree
-        self.page = 0
-        self.selected = None
+        if not preserve:
+            self.page = 0
+        self.selected = selected
         clear_box(self.info)
         if self.on_selected:
-            result = self.on_selected(None)
+            result = self.on_selected(tree.entries[selected].payload if selected is not None else None)
             if inspect.isawaitable(result):
                 self._spawn(result)
         self.render()
+        if position is not None:
+            self.vertical_position = position
 
     @property
     def epoch(self):
@@ -146,14 +167,20 @@ class NativeBrowser:
             self.page = 0
             self.render()
             return
+        self._queue_query()
+
+    def _queue_query(self, *, delay=SEARCH_DEBOUNCE_SECONDS):
         self.search_cancelled.set()
+        self._dismissed_cached_paths.clear()
         self.search_cancelled = Event()
         self.search_epoch += 1
         self.searching = False
-        self._spawn(self._apply_query(self.search_epoch, self.search_cancelled))
+        self._spawn(self._apply_query(self.search_epoch, self.search_cancelled, monotonic(), delay))
 
-    async def _apply_query(self, epoch, cancelled):
-        await asyncio.sleep(SEARCH_DEBOUNCE_SECONDS)
+    async def _apply_query(self, epoch, cancelled, queued_at, delay):
+        # The quiet period starts at the edit even if the native event loop
+        # is still processing keyboard or layout work before this task runs.
+        await asyncio.sleep(max(0, delay - (monotonic() - queued_at)))
         if self.closed or epoch != self.search_epoch or cancelled.is_set():
             return
         if self.folder_tree is not None:
@@ -179,22 +206,33 @@ class NativeBrowser:
             return
         loop = asyncio.get_running_loop()
         published = -1
+        last_results_render = None
         self.searching = True
         self.render()
         self.page_label.text = 'Searching subfolders…'
         def publish(result, *, finished=False):
-            nonlocal published
+            nonlocal published, last_results_render
             if not current():
                 return
             self.searching = not finished
-            if len(result.rows) != published or finished:
+            cached = getattr(result, 'cached', False)
+            rows = ([row for row in result.rows if row['path'] not in self._dismissed_cached_paths]
+                    if cached and self._dismissed_cached_paths else result.rows)
+            now = monotonic()
+            # Keep counts live without rebuilding a large result tree on every
+            # worker tick. The first page and the final results still publish promptly.
+            update_rows = (len(rows) != published and
+                           (len(rows) <= 2 * self.page_size or last_results_render is None
+                            or now - last_results_render >= .75))
+            if update_rows or finished:
                 root = provider.root / provider.relative(directory)
-                tree = BrowseTree(BrowseEntry(root, root.name, True), max_entries=len(result.rows) + 1)
+                tree = BrowseTree(BrowseEntry(root, root.name, True), max_entries=len(rows) + 1)
                 from pathlib import PurePosixPath
                 tree.set_children(root, provider_entries(provider,
-                    [dict(row, name=PurePosixPath(row['path']).name) for row in result.rows]))
-                self.set_tree(tree)
-                published = len(result.rows)
+                    [dict(row, name=PurePosixPath(row['path']).name) for row in rows]))
+                self.set_tree(tree, preserve=published >= 0)
+                published = len(rows)
+                last_results_render = now
             elif finished and not result.rows:
                 self.render()
             if finished:
@@ -202,7 +240,7 @@ class NativeBrowser:
                 if not result.complete:
                     self.page_label.text += ' · Partial results'
             else:
-                self.page_label.text = f'Searching… {len(result.rows)} found · {result.scanned} checked'
+                self.page_label.text = self.search_progress_text(result, len(rows))
         def progress(result):
             loop.call_soon_threadsafe(publish, result)
         try:
@@ -220,6 +258,11 @@ class NativeBrowser:
         finally:
             if current():
                 self.searching = False
+
+    def search_progress_text(self, result, visible_count):
+        if getattr(result, 'cached', False):
+            return f'{visible_count} cached matches · Checking…'
+        return f'Searching… {len(result.rows)} found · {result.scanned} checked'
 
     async def go_back(self, widget=None, **kwargs):
         if self.closed or self.navigation_busy or not self.on_navigate or self.history.previous() is None:
@@ -276,6 +319,9 @@ class NativeBrowser:
     async def _select_pressed(self, entry, widget, **kwargs):
         if self.closed or self.navigation_busy or not self.tree or entry.identity not in self.tree.entries:
             return
+        entry = await self.validate_cached_entry(entry)
+        if entry is None:
+            return
         await self.select(entry)
         if entry.container and self.on_open_folder:
             self.navigation_busy = True
@@ -285,6 +331,38 @@ class NativeBrowser:
                     await result
             finally:
                 self.navigation_busy = False
+
+    async def validate_cached_entry(self, entry):
+        """A cached display row never authorizes opening or acting on a path."""
+        action = self._entry_action_generation = getattr(self, '_entry_action_generation', 0) + 1
+        if not isinstance(entry.payload, dict) or not entry.payload.get('cached'):
+            return entry
+        provider, epoch = self.search_provider, self.search_epoch
+        path = entry.payload['path']
+        try:
+            row = await asyncio.to_thread(provider.entry, path)
+            if provider.relative(row['path']) != provider.relative(path):
+                raise ValueError('The item location changed.')
+        except (OSError, ValueError) as error:
+            row, error_text = None, 'This result is no longer available: ' + str(error)[:120]
+        else:
+            error_text = 'This item changed. The search results are being updated.'
+        if (self.closed or epoch != self.search_epoch or provider is not self.search_provider
+                or action != self._entry_action_generation):
+            return None
+        current = self.tree.entries.get(entry.identity) if self.tree else None
+        if current is None:
+            return None
+        if row is None or row['directory'] != current.container:
+            self._dismissed_cached_paths.add(path)
+            self.tree.set_children(self.tree.root, [self.tree.entries[key]
+                for key in self.tree.children.get(self.tree.root, ()) if key != entry.identity])
+            self.set_tree(self.tree, preserve=True)
+            self.page_label.text = error_text
+            return None
+        current.payload.clear()
+        current.payload.update(row)
+        return current
 
     async def select(self, entry):
         if self.closed:

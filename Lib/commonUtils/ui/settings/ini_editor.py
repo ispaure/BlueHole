@@ -1,4 +1,18 @@
 """Section tabs and key rows backed by an explicit-save source editor."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
+import json
 from configparser import Error as ConfigError
 from ...formats.iniType import INIFile
 from .. import pyside as qt
@@ -60,8 +74,7 @@ class INISettingsEditor(TextFileEditor):
             parser = INIFile.parse(self.text.toPlainText())
             sections = (['DEFAULT'] if parser.defaults() else []) + parser.sections()
             for section in sections:
-                scroll = qt.QScrollArea()
-                scroll.setWidgetResizable(True)
+                scroll = qt.resizable_scroll_area()
                 body = qt.QWidget()
                 form = qt.QFormLayout(body)
                 form.setFieldGrowthPolicy(qt.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -86,6 +99,12 @@ class INISettingsEditor(TextFileEditor):
                             control.addItem(value)
                         control.setCurrentText(value)
                         control.currentTextChanged.connect(lambda v, s=section, k=key: self._edit(s, k, v))
+                    elif kind == 'list-str' and valid:
+                        # One row per item; the Source tab still shows the stored ["a", "b"].
+                        from .list_editor import ListEditor
+                        control = ListEditor('Add an item')
+                        control.setValues(parsed)
+                        control.changed.connect(lambda c=control, s=section, k=key: self._edit(s, k, json.dumps(c.values())))
                     else:
                         control = qt.QPlainTextEdit(value) if '\n' in value else qt.QLineEdit(value)
                         if isinstance(control, qt.QPlainTextEdit):

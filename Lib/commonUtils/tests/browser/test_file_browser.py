@@ -1,5 +1,17 @@
 """Reusable browser works with generic files and independently registered types."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -125,6 +137,22 @@ class BrowserTests(QtTestCase):
                 break
             time.sleep(.01)
         self.assertFalse(any(pending.values()), f'Browser workers did not settle: {pending}')
+
+    def test_boundary_skips_empty_row_counts_and_hides_already_loaded_children(self):
+        loaded = self.root / 'loaded'
+        loaded.mkdir()
+        (loaded / 'opaque.bin').touch()
+        model = self.browser.model
+        self.wait_until(lambda: model.index(str(loaded)).isValid())
+        parent = model.index(str(loaded))
+        model.fetchMore(parent)
+        self.wait_until(lambda: model.rowCount(parent) == 1)
+        child = model.index(0, 0, parent)
+        with patch.object(model, 'directory_boundary', return_value=True) as boundary:
+            self.assertEqual(model.rowCount(child), 0)
+            boundary.assert_not_called()
+            self.assertEqual(model.rowCount(parent), 0)
+            boundary.assert_called_once_with(loaded)
 
     def test_host_managed_directory_routes_all_navigation_without_listing_children(self):
         managed = self.root / 'managed'
@@ -520,10 +548,13 @@ class BrowserTests(QtTestCase):
         self.assertGreater(self.browser.tabs.count(), 0)
 
     def test_tiles_sort_names_naturally_independent_of_list_sort(self):
-        for name in ('zeta.txt', 'Alpha.txt', 'file10.txt', 'file2.txt'):
-            (self.root/name).write_text('text')
+        catalog = self.root / 'catalog'
+        catalog.mkdir()
+        for name in ('zeta.txt', 'Alpha.txt', 'file10.txt', 'file2.txt', 'item.project', 'other.bin'):
+            (catalog / name).write_text('text')
         for name in ('Folder10', 'Folder2'):
-            (self.root/name).mkdir()
+            (catalog / name).mkdir()
+        self.browser.navigate(catalog)
         self.browser.tree.sortByColumn(3, qt.Qt.SortOrder.DescendingOrder)
         self.browser.view_selector.setCurrentIndex(1)
         tiles = self.browser.views.tiles

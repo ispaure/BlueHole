@@ -1,4 +1,17 @@
 """UIKit tree callbacks reject replaced sources and foreign drag sessions."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -38,7 +51,7 @@ class IOSTreeTests(unittest.TestCase):
         self.interface.data = [self.row]
         self.interface.enabled, self.interface.updating = True, False
         self.interface.tree_actions = self.actions
-        self.interface.appearance = NS(apple_color=lambda name: name, icon_size=20)
+        self.interface.appearance = NS(apple_color=lambda name: name, icon_size=20, title_lines=1)
         self.owner = weakref.ref(self.interface)
 
     def test_disclosure_rejects_disabled_updating_replaced_and_inactive_rows(self):
@@ -118,6 +131,24 @@ class IOSTreeTests(unittest.TestCase):
         self.assertIsNone(drop.cell)
         button.toggle_(button)
         self.actions.toggle.assert_not_called()
+
+    def test_recycled_tree_applies_native_title_size_before_underlining(self):
+        self.interface.appearance.body_text = 15
+        self.interface._tree_icons = {'landing': None}
+        self.row.tree_expanded = None
+        self.row.tree_landing = True
+        self.row.title = 'Projects'
+        self.classes['NSAttributedString'] = attributed = Mock()
+        old_font = Mock()
+        old_font.fontWithSize.return_value = 'native-15pt'
+        cell = NS(tree_disclosure=None, tree_drag=(None, NS()), tree_drop=(None, NS()),
+                  textLabel=NS(font=old_font, textColor='text'), imageView=NS())
+        with patch.object(self.module, 'layout'):
+            self.module.bind(self.interface, cell, self.row)
+        old_font.fontWithSize.assert_called_once_with(15)
+        self.assertEqual(cell.textLabel.font, 'native-15pt')
+        attributed.alloc().initWithString.assert_called_once_with('Projects',
+            attributes={'NSUnderline': 1, 'NSFont': 'native-15pt', 'NSColor': 'text'})
 
     def test_layout_reserves_disclosure_and_action_width_without_overlapping_names(self):
         def rect(x, y, width, height):

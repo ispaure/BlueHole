@@ -1,3 +1,6 @@
+// Copyright (c) 2020-2026 Marc-André Voyer
+// SPDX-License-Identifier: MIT
+
 package io.github.ispaure.commonutils;
 
 import android.content.Context;
@@ -34,6 +37,7 @@ public final class ImageCanvasView extends AppCompatImageView {
     public void setVerticalPaging(boolean value) { verticalPaging = value; }
     private boolean magnifierEnabled, lensActive, lensConsumed, touchActive;
     private int magnifierZoom = 190;
+    private int magnifierMinimum = 150, magnifierMaximum = 250, magnifierStep = 20;
     private PopupWindow lensControls;
     private Button lensLess, lensMore;
     private int lensControlZoom = -1;
@@ -88,20 +92,32 @@ public final class ImageCanvasView extends AppCompatImageView {
         float density = getResources().getDisplayMetrics().density;
         RectF lens = lensBounds();
         float left = Math.max(0, lens.left - 6*density);
-        float right = Math.min(getWidth(), lens.right + 6*density);
-        float top = Math.max(0, Math.min(lens.bottom - 24*density, getHeight() - 33*density));
-        return new RectF(left, top, right, top + 33*density);
+        float right = left + 33*density;
+        float top = Math.max(0, Math.min(lens.top - 9*density, getHeight() - 33*density));
+        float bottom = Math.max(0, Math.min(lens.bottom - 24*density, getHeight() - 33*density)) + 33*density;
+        return new RectF(left, top, right, bottom);
     }
     public int getMagnifierZoom() { return magnifierZoom; }
+    public void setMagnifierRange(int minimum, int maximum, int step) {
+        if (minimum <= 0 || maximum <= minimum || step <= 0 || (maximum - minimum) % step != 0
+                || magnifierZoom < minimum || magnifierZoom > maximum || (magnifierZoom - minimum) % step != 0)
+            throw new IllegalArgumentException("Choose a range that includes the current magnifier zoom.");
+        magnifierMinimum = minimum;
+        magnifierMaximum = maximum;
+        magnifierStep = step;
+        lensControlZoom = -1;
+        updateLensControls();
+    }
     public void setMagnifierZoom(int value) {
-        if (value < 150 || value > 250 || (value-150)%20 != 0)
-            throw new IllegalArgumentException("Magnifier zoom must be 150–250%, in 20% steps.");
+        if (value < magnifierMinimum || value > magnifierMaximum || (value - magnifierMinimum) % magnifierStep != 0)
+            throw new IllegalArgumentException("Choose a supported magnifier zoom.");
         magnifierZoom = value;
         updateLensControls();
         invalidate();
     }
     private void changeMagnifierZoom(int direction) {
-        int value = Math.max(150, Math.min(250, magnifierZoom + 20*direction));
+        int value = Math.max(magnifierMinimum, Math.min(magnifierMaximum,
+            magnifierZoom + magnifierStep * direction));
         if (value == magnifierZoom) return;
         if (listener != null) listener.magnifierZoom(value);
         else setMagnifierZoom(value);
@@ -127,10 +143,10 @@ public final class ImageCanvasView extends AppCompatImageView {
         lensMore.setContentDescription("Increase magnifier zoom");
         lensLess.setOnClickListener(view -> changeMagnifierZoom(-1));
         lensMore.setOnClickListener(view -> changeMagnifierZoom(1));
-        bar.addView(lensLess, new FrameLayout.LayoutParams(side, side, Gravity.LEFT | Gravity.TOP));
-        bar.addView(lensMore, new FrameLayout.LayoutParams(side, side, Gravity.RIGHT | Gravity.TOP));
+        bar.addView(lensLess, new FrameLayout.LayoutParams(side, side, Gravity.LEFT | Gravity.BOTTOM));
+        bar.addView(lensMore, new FrameLayout.LayoutParams(side, side, Gravity.LEFT | Gravity.TOP));
         RectF rect = lensControlsBounds();
-        lensControls = new PopupWindow(bar, Math.round(rect.width()), side, false);
+        lensControls = new PopupWindow(bar, Math.round(rect.width()), Math.round(rect.height()), false);
         lensControls.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
         // Route a second finger to the buttons without cancelling the held
         // image gesture or treating that finger as a pinch.
@@ -147,15 +163,15 @@ public final class ImageCanvasView extends AppCompatImageView {
         if (lensControls == null) return;
         if (lensControlZoom != magnifierZoom) {
             lensControlZoom = magnifierZoom;
-            lensLess.setEnabled(magnifierZoom > 150); lensMore.setEnabled(magnifierZoom < 250);
-            lensLess.setAlpha(magnifierZoom > 150 ? 1f : .4f);
-            lensMore.setAlpha(magnifierZoom < 250 ? 1f : .4f);
+            lensLess.setEnabled(magnifierZoom > magnifierMinimum);
+            lensMore.setEnabled(magnifierZoom < magnifierMaximum);
+            lensLess.setAlpha(magnifierZoom > magnifierMinimum ? 1f : .4f);
+            lensMore.setAlpha(magnifierZoom < magnifierMaximum ? 1f : .4f);
         }
         RectF rect = lensControlsBounds();
         int[] origin = new int[2]; getLocationOnScreen(origin);
-        float density = getResources().getDisplayMetrics().density;
         lensControls.update(origin[0]+Math.round(rect.left), origin[1]+Math.round(rect.top),
-            Math.round(rect.width()), Math.round(33*density));
+            Math.round(rect.width()), Math.round(rect.height()));
     }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);

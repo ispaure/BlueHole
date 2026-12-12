@@ -1,5 +1,17 @@
 """Shared views accept opaque JSON identities and providers without disk access."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -123,6 +135,22 @@ class EntryBrowserTests(QtTestCase):
             self.assertEqual(released, [True])
             picker.deleteLater()
 
+    def test_folder_picker_confirms_the_selected_folder(self):
+        from commonUtils.runtime.resources.local import LocalFiles
+        with self.temporary_directory() as temporary:
+            root = Path(temporary)
+            (root / 'PersonalVault').mkdir()
+            picker = ResourcePicker([('Local', lambda: (LocalFiles(root), lambda: None))],
+                                    mode='folder')
+            picker.show()
+            self.wait_until(lambda: not picker.browser.busy)
+            picker.browser.views.select_source(picker.browser.model.browse_index(root / 'PersonalVault'))
+            picker.choose()
+            self.wait_until(lambda: picker.choice is not None)
+            self.assertEqual(picker.choice.path, 'PersonalVault')
+            picker.choice.close()
+            picker.deleteLater()
+
     def test_provider_columns_and_readable_local_modified_dates(self):
         from datetime import datetime
         from commonUtils.filesystem import format_datetime
@@ -183,6 +211,58 @@ class EntryBrowserTests(QtTestCase):
         browser.close_search()
         self.assertEqual(browser.model.columnCount(), 3)
         self.assertEqual(browser.tree.topLevelItemCount(), 3)
+        browser.stop()
+        self.wait_until(lambda: not browser.busy)
+        browser.close()
+
+    def test_search_from_a_subfolder_shows_clickable_results_and_waits_for_typing_to_pause(self):
+        class Provider(MemoryProvider):
+            def list(self, path='', *, cancelled=lambda: False):
+                if path == 'folder':
+                    return [dict(name='nested-note.txt', path='folder/nested-note.txt', directory=False, size=7, modified=''),
+                            dict(name='notes', path='folder/notes', directory=True, size=0, modified='')]
+                if path == 'folder/notes':
+                    return [dict(name='deep-note.md', path='folder/notes/deep-note.md', directory=False, size=7, modified='')]
+                return super().list(path, cancelled=cancelled)
+        provider = Provider()
+        browser = ResourceBrowser(provider, preview=False)
+        browser.resize(800, 500)
+        browser.show()
+        self.wait_until(lambda: not browser.busy)
+        folder = provider.root / 'folder'
+        browser.navigate(folder)
+        self.wait_until(lambda: not browser.busy)
+        searches = []
+        real = browser._start_search
+        browser._start_search = lambda: (searches.append(browser.filter.text()), real())
+        browser.open_search()
+        for text in ('n', 'no', 'not', 'note'):
+            browser.filter.setText(text)
+            self.app.processEvents()
+        self.wait_until(lambda: not browser.busy)
+        self.assertEqual(searches, ['note'])
+        identity = folder / 'notes/deep-note.md'
+        # The searched folder stays addressable, so the view root is the folder, not a blank ancestor row.
+        self.assertEqual(sorted(browser.tree.topLevelItem(i).text(0) for i in range(browser.tree.topLevelItemCount())),
+                         ['deep-note.md', 'nested-note.txt', 'notes'])
+        index = browser.model.browse_index(identity)
+        self.assertEqual(index.data(), 'deep-note.md')
+        opened = []
+        browser.activated.connect(opened.append)
+        from PySide6.QtTest import QTest
+        point = browser.tree.visualRect(browser.sort_model.mapFromSource(index)).center()
+        self.assertFalse(point.isNull())
+        QTest.mouseClick(browser.tree.viewport(), qt.Qt.MouseButton.LeftButton, pos=point)
+        QTest.mouseDClick(browser.tree.viewport(), qt.Qt.MouseButton.LeftButton, pos=point)
+        self.app.processEvents()
+        self.assertEqual(opened, [identity])
+        # A new query keeps the earlier results visible until the next search replaces them.
+        browser.filter.setText('deep')
+        self.assertEqual(browser.model.rowCount(browser.model.browse_index(folder)), 3)
+        self.wait_until(lambda: not browser.busy)
+        self.assertEqual(browser.model.rowCount(browser.model.browse_index(folder)), 1)
+        browser.close_search()
+        self.assertEqual(browser.model.rowCount(browser.model.browse_index(folder)), 2)
         browser.stop()
         self.wait_until(lambda: not browser.busy)
         browser.close()

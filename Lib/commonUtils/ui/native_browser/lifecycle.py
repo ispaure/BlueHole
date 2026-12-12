@@ -1,4 +1,17 @@
 """One generation, worker-retirement and thumbnail owner for native renderers."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import asyncio
 from collections import OrderedDict
 from threading import Event
@@ -41,7 +54,9 @@ class BrowserLifecycle:
                 if key not in valid:
                     del cache[key]
 
-    async def thumbnail(self, entry, loader, publish, *, epoch, cancelled):
+    async def thumbnail(self, entry, loader, publish, *, epoch, cancelled, cache=True):
+        if isinstance(entry.payload, dict) and entry.payload.get('cached'):
+            return  # Provisional rows use generic icons until their validation pass.
         if self.slots is None:
             self.slots = asyncio.Semaphore(2)
         async with self.slots:
@@ -50,6 +65,9 @@ class BrowserLifecycle:
             try:
                 data = await asyncio.to_thread(loader, entry.payload, (160, 160), cancelled.is_set)
                 if data and not self.closed and not cancelled.is_set() and epoch == self.epoch:
+                    if not cache:
+                        publish(data)
+                        return
                     key = entry.identity, entry.revision
                     self.encoded[key] = data
                     self.encoded.move_to_end(key)

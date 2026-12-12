@@ -1,4 +1,17 @@
 """Local image drops and animated document resources for Qt Markdown surfaces."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import os
 import re
 from pathlib import Path
@@ -348,7 +361,10 @@ class ResponsiveImages(qt.QPyTextObject):
     def drawObject(self, painter, rect, document, position, fmt):
         image = self._image(document, fmt)
         if not image.isNull():
+            painter.save()
+            painter.setRenderHint(qt.QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(rect, image)
+            painter.restore()
         else:
             painter.save()
             painter.setPen(qt.QColor('gray'))

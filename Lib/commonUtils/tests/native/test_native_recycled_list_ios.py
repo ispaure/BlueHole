@@ -1,5 +1,17 @@
 """UIKit row lifecycle checks without requiring an iOS runtime."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -12,7 +24,7 @@ from unittest.mock import Mock, patch
 
 class Separator:
     # UIKit exposes setHidden/isHidden, not a Python `hidden` field.
-    __slots__ = ('_hidden', 'frame', 'backgroundColor')
+    __slots__ = ('_hidden', 'backgroundColor')
 
     def setHidden(self, value):
         self._hidden = value
@@ -44,13 +56,12 @@ class IOSFileListLifecycleTests(unittest.TestCase):
                                    icon=SimpleNamespace(_impl=SimpleNamespace(native=self.icon)))
         self.interface = self.controller.interface = SimpleNamespace(
             data=[self.row], row_kind='File', row_visible=Mock(),
-            appearance=SimpleNamespace(apple_color=lambda role: role, row_height=48, icon_size=28))
+            appearance=SimpleNamespace(apple_color=lambda role: role, title_lines=1, row_height=48, icon_size=28))
         self.cell = SimpleNamespace(textLabel=SimpleNamespace(text=''), detailTextLabel=SimpleNamespace(text=''),
-                                    imageView=SimpleNamespace(image=None), accessibilityLabel='', layer=SimpleNamespace())
+                                    imageView=SimpleNamespace(image=None), accessibilityLabel='', layer=SimpleNamespace(),
+                                    selectedBackgroundView=SimpleNamespace(backgroundColor=None))
         self.separator = Separator()
-        self.cell.contentView = Mock()
-        self.cell.contentView.bounds.size = SimpleNamespace(width=320, height=48)
-        self.cell.contentView.viewWithTag.return_value = self.separator
+        self.cell.viewWithTag = Mock(return_value=self.separator)
         self.table = Mock()
         self.table.dequeueReusableCellWithIdentifier.return_value = self.cell
         self.table.indexPathForCell.return_value = None
@@ -161,7 +172,7 @@ class IOSFileListLifecycleTests(unittest.TestCase):
         namespace = self.controller.tableView_cellForRowAtIndexPath_.__globals__
         bind, clear = namespace['_bind_actions'], namespace['_clear_actions']
         interface = type('Interface', (), {})()
-        interface.appearance = SimpleNamespace(apple_color=lambda role: role, row_height=48)
+        interface.appearance = SimpleNamespace(apple_color=lambda role: role, title_lines=1, row_height=48)
         interface._primary_action = 'Actions'
         interface._impl = SimpleNamespace(primary_action_enabled=True)
         interface.enabled = True
@@ -260,7 +271,21 @@ class IOSFileListLifecycleTests(unittest.TestCase):
                 self.assertFalse(self.cell.preservesSuperviewLayoutMargins)
                 self.assertEqual(self.cell.textLabel.text, 'Documents')
                 self.assertEqual(self.separator.isHidden(), index == count - 1)
-                self.assertEqual(self.separator.frame, ((12, 47), (296, 1)))
+
+    def test_separator_spans_the_cell_with_equal_insets_past_the_accessory(self):
+        namespace = self.controller.tableView_cellForRowAtIndexPath_.__globals__
+        cell = Mock()
+        cell.viewWithTag.return_value = None
+        line = Mock()
+        with patch.dict(namespace, {'UIView': Mock()}):
+            namespace['UIView'].alloc.return_value.init.return_value = line
+            namespace['_bind_separator'](cell, last=False, color='border')
+        cell.addSubview.assert_called_once_with(line)
+        cell.contentView.addSubview.assert_not_called()
+        line.leadingAnchor.constraintEqualToAnchor.assert_called_once_with(cell.leadingAnchor, constant=12)
+        line.trailingAnchor.constraintEqualToAnchor.assert_called_once_with(cell.trailingAnchor, constant=-12)
+        line.bottomAnchor.constraintEqualToAnchor.assert_called_once_with(cell.bottomAnchor)
+        line.heightAnchor.constraintEqualToConstant.assert_called_once_with(1)
 
     def test_recycled_last_row_gets_its_separator_back_when_moved_to_middle(self):
         self.bind()
@@ -279,11 +304,12 @@ class IOSFileListLifecycleTests(unittest.TestCase):
         source = ast.parse(path.read_text())
         owner = next(node for node in source.body if isinstance(node, ast.ClassDef) and node.name == 'IOSFileList')
         method = next(node for node in owner.body if isinstance(node, ast.FunctionDef) and node.name == 'source_change')
+        row_image = next(node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == '_row_image')
         namespace = {}
-        exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), 'exec'), namespace)
+        exec(compile(ast.Module(body=[row_image, method], type_ignores=[]), str(path), 'exec'), namespace)
         image = object()
         row = SimpleNamespace(index=0, icon=SimpleNamespace(_impl=SimpleNamespace(native=image)))
-        cell = SimpleNamespace(imageView=SimpleNamespace(image=None), setNeedsLayout=Mock())
+        cell = SimpleNamespace(imageView=SimpleNamespace(image=None), accessoryView=None, setNeedsLayout=Mock())
         native = Mock()
         native.cellForRowAtIndexPath.return_value = cell
         host = SimpleNamespace(interface=SimpleNamespace(data=[row]), native=native)
@@ -291,6 +317,15 @@ class IOSFileListLifecycleTests(unittest.TestCase):
         with patch.dict(sys.modules, {'toga_iOS.libs': libs}):
             namespace['source_change'](host, item=row)
             self.assertIs(cell.imageView.image, image)
+            native.reloadData.assert_not_called()
+            unchecked, checked = object(), object()
+            host.interface.selection_indicators = (unchecked, checked)
+            host.interface.checked_indices = {0}
+            namespace['source_change'](host, item=row)
+            self.assertIs(cell.imageView.image, checked)
+            host.interface.checked_indices.clear()
+            namespace['source_change'](host, item=row)
+            self.assertIs(cell.imageView.image, unchecked)
             native.reloadData.assert_not_called()
             native.reset_mock()
             host.interface.data = [object()]

@@ -1,10 +1,24 @@
 """Keep Toga's reusable UITableView cells, adding browser row semantics."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from rubicon.objc import objc_method, ObjCInstance, ObjCBlock
 from toga_iOS.widgets.detailedlist import DetailedList, TogaTableViewController
 from toga_iOS.libs import UITableViewCell, UITableViewCellStyleSubtitle, UIView
 
 _row_action_type = None
 _file_cell_type = None
+_ACCESSORY_CAPTION_TAG = 9183
 
 
 def _superview(view):
@@ -44,6 +58,27 @@ def _layout_action_labels(cell):
                              (max(0, right - float(frame.origin.x)), frame.size.height))
 
 
+def layout_two_line_title(cell):
+    """Measure after accessory and tree gutters have assigned the final width."""
+    from rubicon.objc import CGRect
+    original, subtitle = cell.textLabel, cell.detailTextLabel
+    title = cell.wrapping_title
+    title.font = original.font
+    title.textColor = original.textColor
+    title.highlightedTextColor = original.highlightedTextColor
+    title.highlighted = cell.isHighlighted()
+    frame = original.frame
+    width = float(frame.size.width)
+    height = float(cell.contentView.bounds.size.height)
+    if width <= 0 or height <= 0:
+        return
+    caption_height = float(subtitle.font.lineHeight) + 4 if subtitle.text else 0
+    title_height = max(0, height - caption_height)
+    title.frame = CGRect((frame.origin.x, 0), (width, title_height))
+    if caption_height:
+        subtitle.frame = CGRect((frame.origin.x, title_height), (width, caption_height))
+
+
 def _new_file_cell():
     global _file_cell_type
     if _file_cell_type is None:
@@ -55,6 +90,7 @@ def _new_file_cell():
             tree_drag = objc_property(object)
             tree_drop = objc_property(object)
             tree_icon_tap = objc_property(object)
+            wrapping_title = objc_property(object)
 
             @objc_method
             def layoutSubviews(self) -> None:
@@ -63,32 +99,71 @@ def _new_file_cell():
                 if self.tree_owner is not None:
                     from .recycled_tree_ios import layout
                     layout(self)
+                if self.wrapping_title is not None:
+                    layout_two_line_title(self)
         _file_cell_type = CommonUtilsFileCell
     cell = _file_cell_type.alloc()
     # Rubicon stores `object` properties in py_object-backed ivars. UIKit's
     # zeroed memory is NULL, not Python None; initialize before UIKit can enter
     # layout or before the binder inspects any optional tree control.
-    for name in ('tree_owner', 'tree_row', 'tree_disclosure', 'tree_drag', 'tree_drop', 'tree_icon_tap'):
+    for name in ('tree_owner', 'tree_row', 'tree_disclosure', 'tree_drag', 'tree_drop', 'tree_icon_tap', 'wrapping_title'):
         setattr(cell, name, None)
     return cell.initWithStyle(
         UITableViewCellStyleSubtitle, reuseIdentifier='file-row')
 
 
+def _row_image(interface, row):
+    indicators = getattr(interface, 'selection_indicators', None)
+    if indicators is not None:
+        return indicators[row.index in interface.checked_indices]
+    return row.icon._impl.native if row.icon is not None else None
+
+
+def _bind_accessory_caption(interface, button, row):
+    caption, role = getattr(row, 'accessory_caption', ('', 'muted'))
+    label = button.viewWithTag(_ACCESSORY_CAPTION_TAG)
+    label.text = caption
+    label.hidden = not caption
+    if caption:
+        label.textColor = interface.appearance.apple_color(role)
+    name = interface._primary_action + ' ' + row.title
+    button.accessibilityLabel = f'{name}, {caption}' if caption else name
+    button.setNeedsLayout()
+
+
 def _bind_actions(interface, cell, row):
     """A visible contextual control; a normal row tap continues to open."""
     apple_color = interface.appearance.apple_color
-    if (not getattr(interface, '_primary_action', None)
+    if (getattr(interface, 'selection_indicators', None) is not None
+            or not getattr(interface, '_primary_action', None)
             or not getattr(getattr(interface, '_impl', None), 'primary_action_enabled', False)):
+        _clear_actions(cell)
         cell.accessoryView = None
         return
     global _row_action_type
-    from rubicon.objc import ObjCClass, objc_property, SEL, CGRect, CGPoint, Block, objc_id, ns_from_py
+    from rubicon.objc import ObjCClass, objc_property, SEL, CGRect, CGPoint, Block, objc_id, ns_from_py, send_super
     import weakref
     if _row_action_type is None:
         class FileRowAction(ObjCClass('UIButton')):
             owner = objc_property(object)
             row = objc_property(object)
             menu_provider_block = objc_property(object)
+
+            @objc_method
+            def layoutSubviews(self) -> None:
+                send_super(__class__, self, 'layoutSubviews')
+                label = self.viewWithTag(_ACCESSORY_CAPTION_TAG)
+                if label is None:
+                    return
+                middle = float(self.bounds.size.height) / 2
+                offset = 8 if not label.hidden else 0
+                if offset:
+                    height = 16
+                    label.frame = CGRect((0, middle - offset - height / 2), (self.bounds.size.width, height))
+                title = self.titleLabel
+                frame = title.frame
+                y = middle + offset - frame.size.height / 2
+                title.frame = CGRect((frame.origin.x, y), (frame.size.width, frame.size.height))
 
             @objc_method
             def pointInside_withEvent_(self, point: CGPoint, event: ObjCInstance) -> bool:
@@ -109,9 +184,17 @@ def _bind_actions(interface, cell, row):
     button = cell.accessoryView
     if button is None:
         height = interface.appearance.row_height
-        button = _row_action_type.alloc().initWithFrame(CGRect((0, 0), (height, height)))
+        width = 44 if interface.appearance.title_lines == 2 else height
+        button = _row_action_type.alloc().initWithFrame(CGRect((0, 0), (width, height)))
         button.setTitle('⋯', forState=0)
         button.titleLabel.font = ObjCClass('UIFont').systemFontOfSize(24)
+        caption = ObjCClass('UILabel').alloc().init()
+        caption.tag = _ACCESSORY_CAPTION_TAG
+        caption.font = ObjCClass('UIFont').boldSystemFontOfSize(12)
+        caption.textAlignment = 1
+        caption.isAccessibilityElement = False
+        caption.userInteractionEnabled = False
+        button.addSubview(caption)
         button.addTarget(button, action=SEL('selectRow:'), forControlEvents=1 << 6)
         cell.accessoryView = button
     button.owner, button.row = weakref.ref(interface), row
@@ -143,7 +226,7 @@ def _bind_actions(interface, cell, row):
         button.menu = ObjCClass('UIMenu').menuWithTitle('', children=[deferred])
         button.showsMenuAsPrimaryAction = True
 
-    button.accessibilityLabel = interface._primary_action + ' ' + row.title
+    _bind_accessory_caption(interface, button, row)
     button.setTitleColor(apple_color('accent'), forState=0)
     button.enabled = interface.enabled
     cell.isAccessibilityElement = False
@@ -157,22 +240,26 @@ def _clear_actions(cell):
         button.showsMenuAsPrimaryAction = False
         button.menu_provider_block = None
         button.accessibilityLabel = ''
+        caption = button.viewWithTag(_ACCESSORY_CAPTION_TAG)
+        caption.text = ''
+        caption.hidden = True
 
 
 def _bind_separator(cell, *, last, color):
     """Own the between-row line without changing UIKit's text layout insets."""
-    from rubicon.objc import CGRect
-    content = cell.contentView
-    line = content.viewWithTag(7421)
+    line = cell.viewWithTag(7421)
     if line is None:
         line = UIView.alloc().init()
         line.tag = 7421
         line.setUserInteractionEnabled(False)
-        # Flexible width and top margin keep the line at the row's bottom.
-        line.autoresizingMask = 2 | 8
-        content.addSubview(line)
-    line.frame = CGRect((12, max(0, float(content.bounds.size.height) - 1)),
-                        (max(0, float(content.bounds.size.width) - 24), 1))
+        # The cell spans the accessory slot. UIKit narrows contentView to
+        # reserve space for the menu, so anchor the divider to the whole row.
+        line.translatesAutoresizingMaskIntoConstraints = False
+        cell.addSubview(line)
+        line.leadingAnchor.constraintEqualToAnchor(cell.leadingAnchor, constant=12).active = True
+        line.trailingAnchor.constraintEqualToAnchor(cell.trailingAnchor, constant=-12).active = True
+        line.bottomAnchor.constraintEqualToAnchor(cell.bottomAnchor).active = True
+        line.heightAnchor.constraintEqualToConstant(1).active = True
     line.backgroundColor = color
     line.setHidden(last)
 
@@ -183,11 +270,27 @@ def _bind_file_cell(interface, cell, index):
     row = interface.data[index]
     cell.textLabel.text = row.title
     cell.detailTextLabel.text = row.subtitle
-    cell.imageView.image = row.icon._impl.native if row.icon is not None else None
+    cell.imageView.image = _row_image(interface, row)
     cell.accessoryType = 1 if row.folder else 0
-    cell.textLabel.lineBreakMode = 5  # Middle truncation preserves extensions.
+    cell.textLabel.lineBreakMode = 5  # Middle truncation for the standard cell.
+    if interface.appearance.title_lines == 2 and cell.wrapping_title is None:
+        from rubicon.objc import ObjCClass
+        label = ObjCClass('UILabel').alloc().init()
+        label.numberOfLines = 2
+        label.lineBreakMode = 4
+        label.isAccessibilityElement = False
+        cell.contentView.addSubview(label)
+        cell.wrapping_title = label
+        cell.textLabel.alpha = 0
+    selecting = getattr(interface, 'selection_indicators', None) is not None
+    cell.isAccessibilityElement = selecting
     cell.accessibilityLabel = row.title + ('. Folder' if row.folder else '. ' + interface.row_kind)
+    if selecting:
+        cell.accessibilityValue = 'Selected' if row.index in interface.checked_indices else 'Not selected'
+    else:
+        cell.accessibilityValue = None
     cell.backgroundColor = apple_color('surface')
+    cell.selectedBackgroundView.backgroundColor = apple_color('hover')
     # Only the outer corners belong to the group; recycled middle cells must
     # lose any corner mask left over from a previous first/last row.
     cell.layer.cornerRadius = 16
@@ -206,11 +309,18 @@ def _bind_file_cell(interface, cell, index):
     _bind_actions(interface, cell, row)
     interface.row_visible(index)
     # A cached visible-row callback may have supplied its image synchronously.
-    cell.imageView.image = row.icon._impl.native if row.icon is not None else None
+    cell.imageView.image = _row_image(interface, row)
     if getattr(interface, 'tree_actions', None) is not None:
         from .recycled_tree_ios import bind
         interface._impl._tree_cells[cell.ptr.value] = cell
         bind(interface, cell, row)
+    if interface.appearance.title_lines == 2:
+        label = cell.wrapping_title
+        if getattr(row, 'tree_landing', False):
+            label.attributedText = cell.textLabel.attributedText
+        else:
+            label.text = row.title
+        cell.setNeedsLayout()
 
 
 class FileTableController(TogaTableViewController):
@@ -267,9 +377,7 @@ class FileTableController(TogaTableViewController):
         cell = tableView.dequeueReusableCellWithIdentifier('file-row')
         if cell is None:
             cell = _new_file_cell()
-            selection = UIView.alloc().init()
-            selection.backgroundColor = self.interface.appearance.apple_color('hover')
-            cell.selectedBackgroundView = selection
+            cell.selectedBackgroundView = UIView.alloc().init()
         _bind_file_cell(self.interface, cell, indexPath.row)
         return cell
 
@@ -282,6 +390,14 @@ class IOSFileList(DetailedList):
             self.native.tableFooterView = UIView.alloc().init()
         super().change_source(source)
 
+    def refresh_palette(self):
+        selection = self.interface.appearance.apple_color('hover')
+        for cell in self.native.visibleCells:
+            cell.selectedBackgroundView.backgroundColor = selection
+            button = cell.accessoryView
+            if button is not None and button.row is not None:
+                _bind_accessory_caption(self.interface, button, button.row)
+
     def set_enabled(self, enabled):
         self.native.userInteractionEnabled = bool(enabled)
 
@@ -291,8 +407,21 @@ class IOSFileList(DetailedList):
         from toga_iOS.libs import NSIndexPath
         cell = self.native.cellForRowAtIndexPath(NSIndexPath.indexPathForRow(item.index, inSection=0))
         if cell is not None:
-            cell.imageView.image = item.icon._impl.native if item.icon is not None else None
+            cell.imageView.image = _row_image(self.interface, item)
+            button = cell.accessoryView
+            if button is not None and button.row is item:
+                _bind_accessory_caption(self.interface, button, item)
             cell.setNeedsLayout()
+
+    def refresh_selection_indicators(self, indices=None):
+        paths = self.native.indexPathsForVisibleRows
+        for path in paths if paths is not None else ():
+            index = int(path.row)
+            if (indices is None or index in indices) and 0 <= index < len(self.interface.data):
+                cell = self.native.cellForRowAtIndexPath(path)
+                if cell is not None:
+                    _bind_file_cell(self.interface, cell, index)
+                    cell.setNeedsLayout()
 
     def get_vertical_position(self):
         return max(0, float(self.native.contentOffset.y + self.native.adjustedContentInset.top))

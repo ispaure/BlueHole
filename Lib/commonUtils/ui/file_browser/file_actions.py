@@ -1,5 +1,18 @@
 """Default clipboard and inline-rename actions for every reusable browser."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
+from os.path import samestat
 from pathlib import Path
 from uuid import uuid4
 from .. import pyside as qt
@@ -86,7 +99,10 @@ class FileActions(TrashActionsMixin, qt.QObject):
         self.destroyed.connect(lambda: qt.QApplication.instance().focusChanged.disconnect(update_delete_focus))
         self.shortcuts.append(delete)
         browser.model.edit_failed.connect(self._error)
+        self._rename_selection = None
         browser.model.fileRenamed.connect(self._renamed)
+        browser.model.rowsInserted.connect(self._rename_rows_inserted)
+        browser.views.selection_changed.connect(self._rename_selection_changed)
 
     @property
     def busy(self):
@@ -184,11 +200,75 @@ class FileActions(TrashActionsMixin, qt.QObject):
         self.browser._maybe_idle()
 
     def _renamed(self, parent, before, after):
+        views = self.browser.views
+        target = Path(parent) / after
+        selected = views.selected_rows()
+        self._rename_selection = None
+        if (len(selected) == 1 and self.browser.model.browse_identity(selected[0]) == target):
+            try:
+                identity = target.lstat()
+            except OSError:
+                pass
+            else:
+                if identity.st_ino:
+                    self._rename_selection = (target, qt.QPersistentModelIndex(selected[0]),
+                                              views.currentWidget(), views.root, identity)
         for name in (before, after):
             path = Path(parent) / name
             self.browser.model.invalidate(path)
             self.browser.views.covers.invalidate(path)
         self.browser.refresh_changed((Path(parent),))
+
+    def _rename_rows_inserted(self, parent, first, last):
+        pending = self._rename_selection
+        if pending is None:
+            return
+        target, previous, _, _, _ = pending
+        model = self.browser.model
+        if previous.isValid() or model.browse_identity(parent) != target.parent:
+            return
+        if any(model.browse_identity(model.index(row, 0, parent)) == target
+               for row in range(first, last + 1)):
+            # The filesystem watcher can briefly replace the renamed row.
+            # Wait until the active view's proxy has processed the insertion.
+            qt.QTimer.singleShot(0, self, lambda: self._restore_rename_selection(pending))
+
+    def _rename_selection_changed(self):
+        pending = self._rename_selection
+        if pending is None:
+            return
+        _, previous, view, root, _ = pending
+        views = self.browser.views
+        rows = views.selected_rows()
+        if views.currentWidget() is not view or views.root != root or (rows and rows != [previous]):
+            self._rename_selection = None
+        elif not rows:
+            # Qt can clear the selection before invalidating a removed row.
+            # A deselection that leaves the row intact is the user's choice.
+            qt.QTimer.singleShot(0, self, lambda: self._discard_deselected_rename(pending))
+
+    def _discard_deselected_rename(self, pending):
+        if (self._rename_selection is pending and pending[1].isValid()
+                and not self.browser.views.selected_rows()):
+            self._rename_selection = None
+
+    def _restore_rename_selection(self, pending):
+        if self._rename_selection is not pending:
+            return
+        target, _, view, root, identity = pending
+        views = self.browser.views
+        self._rename_selection = None
+        if (self.browser.stopping or self.browser.index_search.active
+                or views.currentWidget() is not view or views.root != root or views.selected_rows()):
+            return
+        try:
+            if not samestat(identity, target.lstat()):
+                return
+        except OSError:
+            return
+        index = self.browser.model.browse_index(target)
+        if index.isValid():
+            views.select_source(index)
 
     def _error(self, message):
         qt.QMessageBox.warning(self.browser, 'File operation could not be completed', message)

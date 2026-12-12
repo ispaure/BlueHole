@@ -5,6 +5,18 @@ Passwords are UTF-8 strings or bytes. Reading also accepts legacy ZipCrypto;
 writing a password always selects WinZip AES-256. Filenames remain visible.
 """
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from contextlib import contextmanager
 import os
 from pathlib import Path, PurePosixPath
@@ -13,6 +25,7 @@ from tempfile import NamedTemporaryFile
 import zipfile
 import zlib
 
+from ._publication import publish_created_archive
 from .members import copy_member_info, name_key
 from ..runtime.operations import check_cancelled
 from ..runtime.streams import CHUNK_SIZE, copy_stream, iter_chunks, stream_signature
@@ -313,8 +326,7 @@ def create_archive(sources, destination, *, password=None, keep_root=True,
         # Windows _commit requires a writable descriptor, even after ZIP close.
         with staged.open('r+b') as stream:
             os.fsync(stream.fileno())
-        # Exclusive link prevents replacing an output created by another operation.
         progress(3 * total_bytes, 3 * total_bytes, f'Publishing verified ZIP: {destination}')
         check_cancelled(cancelled)
-        os.link(staged, destination)
+        publish_created_archive(staged, destination)
     return destination

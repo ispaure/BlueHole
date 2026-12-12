@@ -1,6 +1,19 @@
 """Qt filesystem watching with File/Directory objects as the public data model."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 import stat
 import sys
@@ -10,6 +23,7 @@ from ...formats.registry import file_types, object_from_path
 from ...filesystem import format_size, format_datetime
 from ...filesystem.transfers import validate_name
 from ...runtime.browsing import BrowseRole
+from .index_watcher import create_macos_watcher
 
 
 def hidden_path(path, *, info=None):
@@ -44,6 +58,9 @@ class BrowserFileSystemModel(qt.QFileSystemModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.directory_boundary = None
+        # Qt can ask for the same nonempty parent thousands of times during an
+        # insert. Reuse only its immutable path and call the current policy.
+        self._boundary_path = lru_cache(maxsize=1024)(Path)
         self.folder_totals = {}
         self.network_location = False
         self.size_parents = set()
@@ -52,13 +69,48 @@ class BrowserFileSystemModel(qt.QFileSystemModel):
         self._item_check_timer = qt.QTimer(self)
         self._item_check_timer.setSingleShot(True)
         self._item_check_timer.timeout.connect(self._item_checks.clear)
+        self._root_watcher = create_macos_watcher(self)
+        if self._root_watcher is not None:
+            self._root_refresh = qt.QTimer(self)
+            self._root_refresh.setSingleShot(True)
+            self._root_refresh.setInterval(80)
+            self._root_refresh.timeout.connect(self._reload_watched_root)
+            self._root_watcher.directoryChanged.connect(self._root_changed)
+            self.rootPathChanged.connect(self._watch_root)
+
+    def _watch_root(self, root):
+        self._root_refresh.stop()
+        existing = self._root_watcher.directories()
+        if existing:
+            self._root_watcher.removePaths(existing)
+        if (root and not self.testOption(self.Option.DontWatchForChanges)
+                and not self.browse_network(root)):
+            self._root_watcher.addPaths([root])
+
+    def _root_changed(self, root):
+        if root == self.rootPath() and not self.testOption(self.Option.DontWatchForChanges):
+            self._root_refresh.start()
+
+    def _reload_watched_root(self):
+        root = self.rootPath()
+        if not root or self.testOption(self.Option.DontWatchForChanges) or not Path(root).is_dir():
+            return
+        # QFileSystemModel marks the old root stale when switching paths,
+        # while keeping its model indexes. Revisit it so Qt lists the actual
+        # rows after a vnode notification, even if FSEvents is delayed.
+        with qt.QSignalBlocker(self):
+            self.setRootPath('')
+            self.setRootPath(root)
 
     def _managed_directory(self, index):
         return bool(index.isValid() and getattr(self, 'directory_boundary', None)
-                    and self.directory_boundary(Path(self.filePath(index))))
+                    and self.directory_boundary(self._boundary_path(self.filePath(index))))
 
     def rowCount(self, parent=qt.QModelIndex()):
-        return 0 if self._managed_directory(parent) else super().rowCount(parent)
+        rows = super().rowCount(parent)
+        # Qt probes leaves repeatedly while updating views after inserts. A
+        # node with no loaded rows cannot expose children through rowCount.
+        return 0 if rows and self._managed_directory(parent) else rows
 
     def canFetchMore(self, parent):
         return False if self._managed_directory(parent) else super().canFetchMore(parent)
@@ -246,6 +298,7 @@ class ByteSortModel(qt.QSortFilterProxyModel):
     def __init__(self, filesystem, parent=None):
         super().__init__(parent)
         self.filesystem = filesystem
+        self._native_name = getattr(filesystem, 'fileName', None)
         self._sort_values = OrderedDict()
         self._sort_revision = file_types.revision
         # Invalidate before the proxy's native source-signal handlers can sort.
@@ -283,9 +336,11 @@ class ByteSortModel(qt.QSortFilterProxyModel):
         if cached is None:
             from ...filesystem.traversal import natural_path_key
             column = index.column()
+            name = (self._native_name(index) if self._native_name is not None
+                    else str(index.siblingAtColumn(0).data()))
             cached = (index.data(BrowseRole.Container) if column == 0 else None,
                       index.data(BrowseRole.SortValue) if column != 0 else None,
-                      natural_path_key(str(index.siblingAtColumn(0).data())))
+                      natural_path_key(name))
             self._sort_values[key] = cached
             while len(self._sort_values) > 4096:
                 self._sort_values.popitem(last=False)

@@ -1,5 +1,17 @@
 """Fixture cleanup drains cancellation and exposes failed task finalizers."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.SMOKE
@@ -62,9 +74,11 @@ class TestLoopCleanupTests(unittest.TestCase):
             finally:
                 retired.append(True)
 
-        loop.create_task(worker())
+        # Keep the pending task alive until the cleanup under test retires it.
+        task = loop.create_task(worker())
         loop.run_until_complete(asyncio.sleep(0))
         close_loop(loop)
+        self.assertTrue(task.done())
         self.assertEqual(retired, [True])
         self.assertTrue(loop.is_closed())
         close_loop(loop)  # Cleanup remains safe when another owner already closed it.
@@ -79,8 +93,10 @@ class TestLoopCleanupTests(unittest.TestCase):
             finally:
                 raise RuntimeError('fixture did not release its resource')
 
-        loop.create_task(worker())
+        # Keep the pending task alive until the cleanup under test retires it.
+        task = loop.create_task(worker())
         loop.run_until_complete(asyncio.sleep(0))
         with self.assertRaisesRegex(RuntimeError, 'did not release'):
             close_loop(loop)
+        self.assertTrue(task.done())
         self.assertTrue(loop.is_closed())

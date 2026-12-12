@@ -13,7 +13,9 @@ and paginated presentation modules still require their native toolkit.
 
 Import `RecycledBrowser` and `BrowserPresentation` from
 `commonUtils.ui.native_browser.recycled` for a continuous native list and
-viewport-limited two-column tiles. The existing `NativeBrowser` retains its
+viewport-limited tiles with two columns by default. Consumers can set
+`tile_columns` and rebuild the tile window at a new scroll position when the
+viewport changes. The existing `NativeBrowser` retains its
 paginated presentation. Both consume the same provider snapshots and search model.
 
 ```python
@@ -58,9 +60,13 @@ late results. These limits bound widgets/images, not the complete row inventory.
 
 `lifecycle.BrowserLifecycle` owns thumbnail epochs,
 cooperative cancellation, retained async tasks and encoded/decoded caches.
+Hosts with private content can pass `cache=False` when loading a thumbnail
+and publishing a row icon, keeping only the visible widget's image.
 `paginated.PaginatedRenderer` builds bounded widget pages; `RecycledBrowser`
 provides native recycled rows and bounded tiles. Rendering policy stays separate
 while both use the same worker and revision lifetime.
+Hosts can override `RecycledBrowser.TILE_OVERSCAN` to set the number of
+extra tile rows built on each side of the viewport. The default is two rows.
 
 Within `RecycledBrowser`, construction keeps callback, event-loop and renderer
 state admission together, then builds navigation controls and the listing.
@@ -93,12 +99,26 @@ storage leases merely because rows disappeared. For a memory trim,
 also release their own displayed image references when appropriate. Stop/close
 remain the retirement path.
 
+## Row action captions
+
+Native list rows may supply `accessory_caption=(text, color_role)` for a short
+status above the trailing action. Updating that field on a live data row
+repaints the accessory without rebuilding the listing. Use an empty string to
+clear a caption. The action keeps its existing hit target and includes the
+caption in its accessible name.
+
 ## Hidden item appearance
 
 Recycled lists and tiles use a provider's `hidden` flag or a dot-prefixed
 basename. A hidden ancestor alone does not dim an ordinary child in search
-results. Provider payloads retain that metadata through browse projections;
-indexed search revalidates hits through the provider before publication.
+results. Provider payloads retain that metadata through browse projections.
+Hosts may opt into provisional indexed rows marked `cached=True`; these show
+generic icons and a checking status until live validation replaces them. Cached
+row activation and context actions call `provider.entry()` on a worker first,
+independently of background search. Missing, linked or type-changed items are
+removed with an explanatory status. Query/source changes and newer clicks fence
+late validation. Search updates preserve selection and scroll position where
+possible. Final indexed results carry live provider metadata.
 Native selection preserves muted hidden names, including Android high-contrast
 selection; iOS binds both normal and highlighted colors on every reused cell.
 The default tile presentation uses system/theme surface roles and resets the

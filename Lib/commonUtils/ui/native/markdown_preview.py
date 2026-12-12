@@ -1,16 +1,30 @@
 """Bounded offline Markdown, with escaped HTML and no external resources."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import base64
 from dataclasses import dataclass
 from html import escape
 import re
 from urllib.parse import quote, urlsplit
 
-from markdown_it import MarkdownIt
-from ...formats.markdown.images import image_size, wiki_image
+from markdown_it.token import Token
+from ..appearance.markdown_colors import CALLOUT_COLORS
+from ...formats.markdown.callouts import MARKER, callout_kind_title
+from ...formats.markdown.images import image_size, wiki_image as wiki_image
+from ...formats.markdown.properties import split_frontmatter
+from ...formats.markdown.tokens import HIDDEN_FENCES, TASK, code_language, markdown_parser
 from ...formats.markdown.image_sources import image_failure_reason
-
-_ALIAS = re.compile(r'\[\[([^]\n|]+)(?:\|([^]\n]+))?\]\]|\[([^]\n|]+)\|([^]\n]+)\]')
-
 
 @dataclass(frozen=True)
 class MarkdownPreviewLimits:
@@ -29,22 +43,10 @@ class MarkdownPreviewLimits:
 DEFAULT_LIMITS = MarkdownPreviewLimits()
 
 
-def _alias(state, silent):
-    """Recognize existing wiki aliases through the parser, outside code spans."""
-    if (state.src[state.pos] != '[' or state.linkLevel
-            or (state.pos and state.src[state.pos - 1] in '![')):
-        return False
-    match = _ALIAS.match(state.src, state.pos, state.posMax)
-    if not match:
-        return False
-    if not silent:
-        token = state.push('link_open', 'a', 1)
-        token.attrSet('href', quote((match[1] or match[3]).strip(), safe='/:@%#?=&+'))
-        token = state.push('text', '', 0)
-        token.content = match[2] or match[4] or match[1]
-        state.push('link_close', 'a', -1)
-    state.pos = match.end()
-    return True
+@dataclass(frozen=True)
+class VideoPlaceholder:
+    """A host-owned video control whose source will be supplied on demand."""
+    key: str
 
 
 def embedded_image(target, alt, image_source=None, *, lazy=False):
@@ -56,16 +58,20 @@ def embedded_image(target, alt, image_source=None, *, lazy=False):
             image = image_source(target)
             if image is not None:
                 mime, data = image
-                if mime.startswith('video/') and isinstance(data, str):
-                    url = urlsplit(data)
-                    if url.scheme != 'http' or url.hostname != '127.0.0.1' or not url.port or url.username or url.password:
-                        raise ValueError('Invalid embedded video transport.')
+                if mime.startswith('video/') and isinstance(data, (str, VideoPlaceholder)):
+                    if isinstance(data, VideoPlaceholder):
+                        source = ' data-video-key="' + escape(data.key, quote=True) + '"'
+                    else:
+                        url = urlsplit(data)
+                        if url.scheme != 'http' or url.hostname != '127.0.0.1' or not url.port or url.username or url.password:
+                            raise ValueError('Invalid embedded video transport.')
+                        source = ' src="' + escape(data, quote=True) + '"'
                     caption, width, height = image_size(alt)
                     dimensions = f' width="{width}"' if width else ''
                     if height:
                         dimensions += f' height="{height}"'
                     return ('<video controls playsinline preload="none" aria-label="' + escape(caption, quote=True)
-                            + '" src="' + escape(data, quote=True) + '"' + dimensions
+                            + '"' + source + dimensions
                             + ' style="max-width:100%;height:auto">' + escape(caption) + '</video>')
                 if mime not in {'image/png', 'image/jpeg', 'image/webp', 'image/gif'} or not isinstance(data, bytes) or len(data) > 8 * 1024 * 1024:
                     raise ValueError('Invalid embedded image.')
@@ -88,7 +94,52 @@ def embedded_image(target, alt, image_source=None, *, lazy=False):
     return '<span class="image-alt">' + escape(label) + '</span>'
 
 
-def markdown_body(text, *, local_links=False, image_source=None, limits=None):
+def _render_callouts(state):
+    """Promote a quote's first paragraph marker before parsing its inlines."""
+    tokens = state.tokens
+    result = []
+    quotes = []
+    start = 0
+    for index, token in enumerate(tokens):
+        if token.type == 'blockquote_close':
+            token.tag = quotes.pop()
+        if token.type != 'blockquote_open':
+            continue
+        quotes.append(token.tag)
+        if tokens[index + 1].type != 'paragraph_open':
+            continue
+        inline = tokens[index + 2]
+        line, _, body = inline.content.partition('\n')
+        match = MARKER.fullmatch(line)
+        if not match:
+            continue
+
+        kind, title = callout_kind_title(match)
+        color = CALLOUT_COLORS.get(kind, CALLOUT_COLORS['note'])
+        fold = match['fold']
+        title_tag = 'summary' if fold else 'p'
+        if fold:
+            token.tag = quotes[-1] = 'details'
+        if fold == '+':
+            token.attrSet('open', '')
+        token.attrSet('class', 'markdown-callout')
+        token.attrSet('style', f'--callout-accent:{color}')
+        title_open = Token('callout_title_open', title_tag, 1, block=True)
+        title_open.attrSet('class', 'markdown-callout-title')
+        result.extend(tokens[start:index + 1])
+        result.extend((title_open, Token('inline', '', 0, content=title, children=[]),
+                       Token('callout_title_close', title_tag, -1, block=True)))
+        if body:
+            inline.content = body
+            start = index + 1
+        else:
+            start = index + 4
+    result.extend(tokens[start:])
+    state.tokens = result
+
+
+def markdown_body(text, *, local_links=False, image_source=None, limits=None, callouts=False, properties=False,
+                  property_types=None):
     """Render CommonMark with tables/strikethrough and opt-in local wiki links.
 
     HTML is escaped and external links remain inert. Images show alt text unless
@@ -98,18 +149,33 @@ def markdown_body(text, *, local_links=False, image_source=None, limits=None):
     limits = DEFAULT_LIMITS if limits is None else limits
     if len(text.encode('utf-8')) > limits.source_bytes:
         raise ValueError(f'Preview source exceeds the {limits.source_bytes / (1024 * 1024):g} MiB limit.')
-    parser = MarkdownIt('commonmark', {'html': False, 'maxNesting': 32}).enable(['table', 'strikethrough'])
-    parser.inline.ruler.before('link', 'wiki_alias', _alias)
-    if image_source is not None:
-        parser.inline.ruler.before('image', 'wiki_image', wiki_image)
-    tokens = parser.parse(text)
+    parser = markdown_parser(wiki_images=image_source is not None)
+    if callouts:
+        parser.core.ruler.after('block', 'markdown_callouts', _render_callouts)
+    tokens = parser.parse(split_frontmatter(text.removeprefix('\ufeff')).body)
     headings = set()
     heading_counts = {}
 
     def prepare(items):
-        links = []
+        links, tasks = [], []
         for index, token in enumerate(items):
-            if token.type == 'heading_open':
+            if token.type == 'list_item_open':
+                tasks.append(token)
+            elif token.type == 'list_item_close':
+                tasks.pop()
+            elif token.type == 'inline' and tasks and tasks[-1] is not None:
+                task = TASK.match(token.content)
+                if task and token.children and token.children[0].type == 'text':
+                    tasks[-1].attrSet('data-speech-task', 'checked' if task[1].lower() == 'x' else 'unchecked')
+                    # Keep the checkbox separate from visible item text and DOM offsets.
+                    content = token.children[0].content
+                    token.children[0].content = content[task.end():]
+                    box = Token('task_checkbox', 'input', 0)
+                    if task[1].lower() == 'x':
+                        box.attrSet('checked', '')
+                    token.children.insert(0, box)
+                tasks[-1] = None
+            elif token.type == 'heading_open':
                 content = items[index + 1]
                 title = ''.join(child.content for child in content.children or []
                                 if child.type in ('text', 'code_inline', 'image'))
@@ -160,17 +226,62 @@ def markdown_body(text, *, local_links=False, image_source=None, limits=None):
     def table_close(renderer, items, index, options, env):
         return '</table></div>\n'
 
+    def fence(renderer, items, index, options, env):
+        token = items[index]
+        if code_language(token) in HIDDEN_FENCES:
+            token.attrSet('data-speech-skip', '')
+        return renderer.fence(items, index, options, env)
+
+    def task_checkbox(renderer, items, index, options, env):
+        checked = ' checked' if items[index].attrGet('checked') is not None else ''
+        return '<input type="checkbox" disabled' + checked + '> '
+
+    def footnote_reference(renderer, items, index, options, env):
+        return '<sup class="footnote-ref">' + escape(items[index].content) + '</sup>'
+
+    def math_source(renderer, items, index, options, env):
+        token = items[index]
+        return f'<{token.tag} class="math-source">{escape(token.content)}</{token.tag}>'
+
+    def silent(renderer, items, index, options, env):
+        return ''
+
     for name, rule in (('image', image),
+                       ('fence', fence),
+                       ('task_checkbox', task_checkbox),
+                       ('footnote_reference', footnote_reference),
+                       ('math_source', math_source),
+                       ('hidden_comment', silent),
                        ('table_open', table_open), ('table_close', table_close)):
         parser.add_render_rule(name, rule)
-    return parser.renderer.render(tokens, parser.options, {})
+    rendered = parser.renderer.render(tokens, parser.options, {})
+    if properties:
+        # Read-only, script-free Properties panel above the note.
+        from .markdown_properties import properties_html
+        try:
+            rendered = properties_html(text.removeprefix('\ufeff'), property_types, links=local_links) + rendered
+        except ValueError:
+            pass
+    return rendered
 
 
-def markdown_preview(text, font_size=16, *, local_links=False, stylesheet="", image_source=None, limits=None):
+def markdown_preview(text, font_size=16, *, local_links=False, stylesheet="", image_source=None, limits=None, callouts=False,
+                     properties=False, property_types=None):
     size = int(font_size)
     if not 12 <= size <= 32:
         raise ValueError('Invalid preview font size.')
-    body = markdown_body(text, local_links=local_links, image_source=image_source, limits=limits)
+    body = markdown_body(text, local_links=local_links, image_source=image_source, limits=limits, callouts=callouts,
+                         properties=properties, property_types=property_types)
+    if properties:
+        from .markdown_properties import PROPERTIES_CSS
+        stylesheet += PROPERTIES_CSS
+    if callouts:
+        stylesheet += (
+            '.markdown-callout{margin:1em 0;padding:.45em .9em;border-left:3px solid var(--callout-accent);'
+            'border-radius:4px;background:color-mix(in srgb,var(--callout-accent) 12%,transparent)}'
+            '.markdown-callout-title{font-weight:bold;margin:.25em 0}'
+            'summary.markdown-callout-title{cursor:pointer}'
+        )
     policy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
     if image_source is not None:
         policy += "; img-src data:; media-src http://127.0.0.1:*"

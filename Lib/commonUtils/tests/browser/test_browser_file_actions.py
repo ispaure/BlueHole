@@ -1,5 +1,17 @@
 """Default browser editing works across views and interoperates with file clipboards."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -352,6 +364,8 @@ class BrowserFileActionTests(QtTestCase):
             self.addCleanup(signal.disconnect, record)
         observe(self.browser.model.fileRenamed, 'fileRenamed')
         observe(self.browser.model.dataChanged, 'dataChanged')
+        observe(self.browser.model.rowsRemoved, 'rowsRemoved')
+        observe(self.browser.model.rowsInserted, 'rowsInserted')
         observe(self.browser.views.selection_changed, 'viewSelection')
         for index, view in enumerate(self.browser.views.navigation_views):
             observe(view.selectionModel().selectionChanged, f'selection{index}')
@@ -382,6 +396,42 @@ class BrowserFileActionTests(QtTestCase):
             self.assertEqual(self.browser.heading.text(), next_path.name)
             path = next_path
         self.warning.assert_not_called()
+
+    def test_rename_selection_survives_filesystem_row_replacement(self):
+        self.wait_until(lambda: self.index(self.file).isValid() and self.index(self.folder).isValid())
+        self.browser.view_selector.setCurrentIndex(1)
+        self.menu(self.file)['Rename'].trigger()
+        editor = self.editor()
+        QTest.keyClicks(editor, 'Renamed')
+        QTest.keyClick(editor, qt.Qt.Key.Key_Return)
+        target = self.root / 'Renamed.txt'
+        def renamed_row_visible():
+            rows = self.browser.views.selected_rows()
+            return (getattr(self.browser.selected_object, 'path', None) == target
+                    and len(rows) == 1 and Path(self.browser.model.filePath(rows[0])) == target)
+
+        self.wait_until(renamed_row_visible)
+        selected = qt.QPersistentModelIndex(self.browser.views.selected_rows()[0])
+
+        # Simulate a stale directory listing dropping the renamed row, followed
+        # by the next listing reinserting it under the new name.
+        with TemporaryDirectory() as outside:
+            parked = Path(outside) / target.name
+            model = self.browser.model
+            target.rename(parked)
+            model.setRootPath(outside)
+            model.setRootPath(str(self.root))
+            self.wait_until(lambda: not selected.isValid())
+            self.assertIsNotNone(self.browser.file_actions._rename_selection)
+            parked.rename(target)
+            model.setRootPath(outside)
+            model.setRootPath(str(self.root))
+            self.wait_until(lambda: self.browser.heading.text() == target.name,
+                            message=lambda: (f'Renamed file still exists: {target.is_file()}, '
+                                             f'replacement index available: {self.index(target).isValid()}, '
+                                             f'pending selection: {self.browser.file_actions._rename_selection is not None}'))
+
+        self.assertEqual(self.browser.selected_object.path, target)
 
     def test_f2_and_slow_second_click_rename_but_double_click_opens(self):
         self.select(self.file)

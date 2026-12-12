@@ -1,4 +1,17 @@
 """Optional keyboard dismissal without application or editor ownership."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import weakref
 
 _apple_delegate = None
@@ -38,6 +51,11 @@ def install(window):
                     if (view.isKindOfClass(ObjCClass('UITextField'))
                             or (view.isKindOfClass(ObjCClass('UITextView')) and native_value(view.editable))
                             or view.isKindOfClass(ObjCClass('WKWebView'))):
+                        return False
+                    # A password eye belongs to the active input. Do not end
+                    # editing before its button callback changes the masking.
+                    control = getattr(getattr(view, 'interface', None), '_keyboard_input', None)
+                    if control is not None and native_value(control._impl.native.isFirstResponder):
                         return False
                     view = native_value(view.superview)
                 window = native_value(touched.window) if touched is not None else None

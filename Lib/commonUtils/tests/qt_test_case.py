@@ -1,5 +1,17 @@
 """Give every Qt test ownership of its windows and background workers."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from time import monotonic, sleep
 from tempfile import TemporaryDirectory
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -113,7 +125,8 @@ class QtTestCase(unittest.TestCase):
                 check_callbacks()
             if condition():
                 return
-            self.assertLess(monotonic(), deadline, message() if callable(message) else message)
+            if monotonic() >= deadline:
+                self.fail(message() if callable(message) else message)
             # Native browser/decoder callbacks need a real Qt event-loop turn,
             # not just processEvents followed by a blocked GUI thread.
             self._dispatch_qt(QTest.qWait, 5)
@@ -122,6 +135,12 @@ class QtTestCase(unittest.TestCase):
             sleep(.001)
 
     def run(self, result=None):
+        # unittest returns before running cleanups for class and method skips.
+        test_method = getattr(self, self._testMethodName)
+        if (getattr(type(self), '__unittest_skip__', False)
+                or getattr(test_method, '__unittest_skip__', False)):
+            return super().run(result)
+
         callback_errors = []
         def callback_failed(kind, value, trace):
             callback_errors.append(''.join(traceback.format_exception(kind, value, trace)))

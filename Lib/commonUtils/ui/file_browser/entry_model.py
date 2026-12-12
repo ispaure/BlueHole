@@ -1,4 +1,17 @@
 """Qt projection of the portable browse tree, plus a directory-provider adapter."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from datetime import datetime
 from pathlib import Path
 from .. import pyside as qt
@@ -36,8 +49,16 @@ class EntryModel(qt.QAbstractItemModel):
         return identity if identity in self.tree.entries else None
 
     def _children(self, identity):
-        if getattr(self, 'flat_root', None) is not None and identity != self.flat_root:
-            return ()
+        flat_root = getattr(self, 'flat_root', None)
+        if flat_root is not None and identity != flat_root:
+            if identity is None:
+                return ()
+            # Flat results hang below the searched folder. Its ancestors keep
+            # one row each so views can still address that folder as their root.
+            step = flat_root
+            while step is not None and self.tree.parents.get(step) != identity:
+                step = self.tree.parents.get(step)
+            return (step,) if step is not None else ()
         if identity not in self.tree.entries:
             return ()
         children = self.tree.children.get(identity)

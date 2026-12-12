@@ -1,5 +1,8 @@
 # Native Toga components
 
+Use `ui.native.presentation.TOUCH_TARGET` for the standard 48-point or 48-dp
+control size. Rows that need more space can set a larger minimum.
+
 For independently compiled Swift extension components, see
 [native iOS widget values](widget-values.md).
 
@@ -138,7 +141,7 @@ Install/uninstall routes with their host to register/remove native Back delegate
 
 | Owner | Installation and retention | Retirement |
 | --- | --- | --- |
-| `NativeNavigationHost` | One installed window and adapter; adapter retains original containment/layout/listener bindings | `uninstall` restores chrome before disposing the adapter, then clears adapter/window. The host permits reinstall while retaining selected destination; a second simultaneous install is refused. Retired layout/selection callbacks do nothing. Android forwards the already-bound Toga resize handler without adding a window argument and restores that exact wrapper. `dispose` also clears the host selection callback. |
+| `NativeNavigationHost` | One installed window and adapter, or an inactive Apple draft awaiting cleanup; adapter retains original containment/layout/listener bindings | `uninstall` restores chrome before disposing the adapter, then clears adapter/window. The host permits reinstall while retaining selected destination; a second simultaneous install is refused. Retired layout/selection callbacks do nothing. Android forwards the already-bound Toga resize handler without adding a window argument and restores that exact wrapper. `dispose` also clears the host selection callback. |
 | `ImageCanvas` | Backend retains gestures/listeners; Apple native delegate ownership is weak | `dispose` clears pixels and page/toggle/magnifier callbacks, disables magnification, then detaches the native delegate/listener. Retire permanently before releasing a page. |
 | `NativeSpeech` | Backend owns engine/delegate or Java progress listener; notifications marshal onto the supplied loop | `close` marks the engine closed/not ready and clears voices and presentation callbacks before stopping it, then detaches native callbacks. Deliveries check closed state both before scheduling and when the loop executes them. `stop` alone permits reuse; `close` does not. |
 
@@ -148,6 +151,62 @@ allocates controls before admission must retire rejected controls itself.
 Android checks the supplied window's resize interface before replacing controls;
 failed admission clears the host's window so it can retry. This is not a general
 rollback guarantee for failures partway through native construction.
+
+Apple construction records each returned notification token immediately. Its
+native window and leaf layout dispatchers stay inactive during assembly and become
+inactive before rollback or disposal. The static `layout_content(container)` hook
+remains available to consumer extensions; installed dispatchers check the owner's
+liveness before invoking those extensions. Direct calls to that hook remain the
+caller's responsibility.
+
+If Apple base construction raises, staged cleanup attempts to restore the saved
+controller/container bindings, titles/images, tab and More stack/selection,
+sidebar mode, containment, geometry, window callbacks and size getter. It does not
+call full `dispose` on an incomplete adapter. A controller already owned by a
+foreign parent is rejected before changing its containment. Replacement of the
+saved native More owner is reported as incomplete cleanup rather than adopting its
+old private list into an unknown tree.
+Normal disposal also preserves an admitted, already attached expected parent;
+it detaches only containment acquired by this adapter. This remains true when a
+consumer constructor extension fails and its completed base is disposed.
+
+The original construction exception is re-raised. If cleanup also fails, the host
+retains the inactive draft and its window, leaves the installed `adapter` slot
+empty, and refuses another `install`. Call `uninstall()` to retry cleanup; it
+raises grouped cleanup errors while any operation remains unsuccessful and clears
+the draft/window only on success. A failed observer removal retains its token;
+independent removals are still attempted, and subsequent attempts target only
+failed tokens. This also applies when observer removal interrupts normal
+uninstallation: the host retains the installed adapter until disposal succeeds.
+Original layout callbacks are restored only after their native state is restored.
+Nested installation is refused while an Apple constructor is running; if initial
+layout retires its draft, base construction raises before returning to a consumer
+constructor extension. The retired draft is not published as the installed adapter;
+an exception raised by the layout callback itself remains the original exception.
+
+Consumer constructor extensions that fail after base construction have their
+normal disposer invoked before the saved base state is restored. Extensions must
+retain and retire their own resources, including partial acquisitions. Neither
+this boundary nor the shared rollback reverses arbitrary application work invoked
+by initial resize, unreturned native acquisitions, or unknown UIKit mutations.
+Native operations may continue failing; retaining an inactive owner is not proof
+that its native resources have been released.
+
+`test_native_apple_navigation_construction` injects registration and construction failures,
+tracks active registrations separately from removal attempts, tests cleanup retry
+and primary-exception identity, and exercises retained layout/notification
+callbacks, synchronous leaf layout, saved More state and consumer hook signatures.
+Its bridge models explicit mutations; it does not certify UIKit's implicit
+containment, autorelease or More-controller behavior. Native acceptance still
+requires iPhone/iPad overflow/sidebar selection, independent scenes, keyboard and
+rotation behavior, extension cleanup, and repeated failure/retry/uninstall on the
+supported backend. Keep the `test_native_` filename prefix: Logistics selects it
+for the Toga-required shared-test leg. From the Logistics checkout root, run:
+
+```sh
+python3 dev.py test shared test_native_apple_navigation_construction.py
+```
+
 `test_native_owner_lifetimes` covers host reinstall/restoration, fake native canvas
 detachment, retired layout dispatch, bound resize forwarding and queued speech
 suppression/presentation-owner release. Keyboard/gesture fixtures cover existing
@@ -171,9 +230,11 @@ allocation/restoration and callback ownership throughout such a change.
 Navigation constructors keep admission, saved bindings and final publication in
 one owner. Apple observer registration and child-controller assembly have named
 private stages; Android bottom-bar replacement, weak selection-listener binding
-and menu population do too. Their call order matches allocation/restoration order;
-callbacks and `dispose` remain on the existing adapters. Platform imports stay
-lazy inside the native construction path.
+and menu population do too. Apple keeps a draft outside the installed adapter slot
+until its constructor and consumer extensions return. Its cleanup flags identify
+which native restoration stages remain pending; full disposal is used only after
+base construction completed. Callbacks and `dispose` remain on the existing
+adapters. Platform imports stay lazy inside the native construction path.
 
 Canvas construction separates Apple gesture wiring and magnifier/lens-control
 allocation from layout and gesture delivery, and Android page-listener binding
@@ -286,11 +347,11 @@ Its frame is lowered by 4.5% of the viewport height from the original
 36-unit above-finger gap, allowing overlap with the finger. It clamps at the edges. Image margins remain blank rather than snapping to the image edge.
 Keep the original finger holding the image and tap the 33-unit −/+ buttons
 with another finger to change `magnifier_zoom` through 150, 170, 190, 210, 230 and
-250 percent (default 190). The controls sit at the bottom left/right corners,
-6 units outward and 9 below the lens, clamped to the viewport. No percentage
+250 percent (default 190). The + control sits at the upper-left corner and − at the bottom-left corner,
+6 units outward and extending 9 units beyond the lens, clamped to the viewport. No percentage
 label overlays the image.
 UIKit adds the buttons as siblings of the clipped lens; Android uses a split-touch
-popup at the lens's bottom edge. The original hold stays on the image; button taps do not
+popup along the lens's left edge. The original hold stays on the image; button taps do not
 page or toggle controls. UIKit drag updates translate existing image/button centers;
 sizes and enabled states update when the lens layout or zoom changes. Android
 coalesces popup movement to display frames and updates enabled/alpha states only
@@ -300,6 +361,10 @@ including pending Android movement callbacks.
 return `False` to reject a failed host save. Assigning `magnifier_zoom` updates a
 visible lens without firing the callback. `change_magnifier_zoom(direction)` steps
 once and `request_magnifier_zoom(percent)` requests an explicit supported level.
+A host can call `configure_magnifier(minimum, maximum, step)` to set an inclusive
+range. Both endpoints must be positive and align to the step, and the current
+zoom must remain valid. The same levels drive assignment and both native buttons.
+Android hosts using custom levels must compile the matching Java bridge.
 The host owns persistence and synchronization across canvases. A second finger
 away from the buttons still cancels the lens for ordinary image pinch zoom. Disabling the property, replacing the image, resizing,
 detaching or disposing clears the overlay and pending hold. Hosts own eligibility
@@ -568,10 +633,20 @@ The row is at least 48 points tall. `value`, `enabled`, `focus()` and assignable
 
 `revealed` reports visibility; `set_revealed(bool)` changes it and
 `toggle_visibility()` toggles it. Input starts hidden, toggling preserves its value
-and selection, and clearing through `value` or the input masks it again.
+and selection, and clearing through `value` or the input masks it again. On iOS,
+the eye is associated with its input so `keyboard.install()` keeps the active
+field's keyboard open; toggling an inactive field does not focus it.
 Only the iOS/Android adapters change native masking; the dummy backend exercises
 state and callbacks. No Qt or consuming application modules are imported. Hosts
 own persistence, credential validation, background privacy and disposal policy.
+
+## Markdown callouts
+
+Hosts can pass `callouts=True` to `markdown_body` or `markdown_preview` to
+render markers such as `[!NOTE]` in a blockquote's first paragraph as titled
+panels. A `+` or `-` suffix makes the panel expandable, starting open or
+closed respectively. The full preview supplies panel styles. Both functions
+preserve the original Markdown.
 
 ## Host-supplied Markdown images
 
@@ -624,7 +699,7 @@ Animated WebP remains unsupported by this resolver.
 
 GIF bytes are embedded unchanged, letting iOS/Android WebViews play all frames
 in preview and formatted editing. Native image markup caps widths at its content
-container. Obsidian `![[image.gif|400]]`, `![Caption|400](../../../../../ui/native/image.gif)` and numeric
+container. Wiki-style `![[image.gif|400]]`, `![Caption|400](../../../../../ui/native/image.gif)` and numeric
 Markdown alt labels support pixel widths; `400x200` also supplies a height.
 Explicit dimensions scale together when capped; width-only hints preserve the
 intrinsic aspect ratio. Invalid hints remain ordinary alt text. Hosts retain
@@ -706,6 +781,8 @@ a temporary noninteractive view. No file-opening or application state is inspect
 a `KeyboardDismissal` (or `None` on other backends). Retain it for the window and
 call `dispose()` when retiring it. Outside taps dismiss without consuming the
 original touch; editable text controls and WebViews retain selection behavior.
+The active password field's eye button is also excluded, including touches on
+its icon subviews, so showing or hiding a password does not end editing.
 
 `SearchDismissal(search_widget)` owns one Android outside-touch listener.
 Call `bind(roots)` with explicit Toga subtrees when controls are added; retained

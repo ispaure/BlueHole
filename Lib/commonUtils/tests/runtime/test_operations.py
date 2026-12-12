@@ -1,5 +1,17 @@
 """Shared task progress publishes results on the GUI thread after worker shutdown."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -38,8 +50,12 @@ class OperationProgressTests(QtTestCase):
             results.append((value, error))
         self.progress.completed.connect(done)
         self.progress.start(lambda report, cancelled: 'first')
+        worker = self.progress.operation
         self.wait()
+        self.assertIsNone(worker.callback)
+        self.assertIsNone(worker.result)
         self.progress.start(lambda report, cancelled: 'second')
+        self.assertIs(self.progress.operation, worker)
         self.wait()
         self.assertEqual(results, [('first', ''), ('second', '')])
         self.assertEqual(self.progress.bar.maximum(), 1000)
@@ -115,7 +131,7 @@ class OperationProgressTests(QtTestCase):
     def test_worker_admission_failure_completes_after_start_returns_and_allows_retry(self):
         results = []
         self.progress.completed.connect(lambda value, error: results.append((value, error)))
-        for target in ('Operation', 'Operation.start'):
+        for target in ('ProgressOperation', 'ProgressOperation.start'):
             with self.subTest(target=target):
                 results.clear()
                 try:
@@ -137,17 +153,17 @@ class OperationProgressTests(QtTestCase):
                 finally:
                     # Baseline admission errors leave a non-running retained worker.
                     worker = self.progress.operation
-                    if worker is None or not worker.isRunning():
+                    if worker is None or not worker.thread.isRunning():
                         self.progress.busy = False
                         self.progress.operation = None
                         if worker is not None:
-                            worker.deleteLater()
+                            worker.thread.deleteLater()
 
     def test_empty_admission_exception_still_reports_failure(self):
         results = []
         self.progress.completed.connect(lambda value, error: results.append((value, error)))
         try:
-            with patch('commonUtils.ui.tasks.operation_progress.Operation', side_effect=TimeoutError()):
+            with patch('commonUtils.ui.tasks.operation_progress.ProgressOperation', side_effect=TimeoutError()):
                 self.progress.start(lambda report, cancelled: None)
             self.wait()
             self.assertEqual(results, [(None, 'TimeoutError')])

@@ -1,4 +1,17 @@
 """Dock header presentation, buttons and painting."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from .. import pyside as qt
 
 TAB_BUTTON_SIZE = 28
@@ -76,6 +89,16 @@ class DockTabHeader(qt.QWidget):
         hint = super().minimumSizeHint()
         hint.setHeight(self.minimumHeight())
         return hint
+
+    def event(self, event):
+        if event.type() == qt.QEvent.Type.ToolTip and self.parentWidget() is not None:
+            from .workspace import tab_tooltip
+            dock = self.parentWidget()
+            detail = tab_tooltip(dock.widget()) if dock.widget() is not None else None
+            if detail:
+                qt.QToolTip.showText(event.globalPos(), f'{dock.windowTitle()}\n{detail}', self)
+                return True
+        return super().event(event)
 
     def mousePressEvent(self, event):
         if event.button() == qt.Qt.MouseButton.LeftButton:

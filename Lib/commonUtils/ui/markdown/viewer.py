@@ -1,4 +1,17 @@
 """Reusable Markdown reading/editing, heading navigation and document history."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from pathlib import Path
 from ..outline import OutlineEntry, OutlineList
 
@@ -28,6 +41,9 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
 
     def __init__(self, path=None, parent=None, *, allow_edit=False, storage=None, directory=None):
         super().__init__(parent)
+        # Toolbar, properties and page share the reading surface; no inner frames.
+        self.setBackgroundRole(qt.QPalette.ColorRole.Base)
+        self.setAutoFillBackground(True)
         self.allow_edit = bool(allow_edit)
         self.storage = storage
         self.history = []
@@ -37,17 +53,28 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.toc_popup = None
         self._folded_callouts = {}
         self._callouts = {}
+        self.preferred_edit_mode = 'formatted'
         layout = qt.QVBoxLayout(self)
         layout.setContentsMargins(*READER_MARGINS)
         layout.setSpacing(READER_SPACING)
-        toolbar = self._build_navigation_toolbar(layout)
+        # With a library, the document toolbar sits above the document column
+        # so history controls start at the document's left edge and the
+        # library search shares that row above the file tree.
+        column = layout
+        if directory is not None:
+            self.document_column = qt.QWidget()
+            column = qt.QVBoxLayout(self.document_column)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(READER_SPACING)
+        toolbar = self._build_navigation_toolbar(column)
         self._build_document_views(storage)
         if directory is not None:
             from .wiki import WikiPanel
             self.wiki = WikiPanel(self, directory)
+            column.addWidget(self.document_panel, 1)
             self.wiki_splitter = qt.QSplitter()
             self.wiki_splitter.addWidget(self.wiki)
-            self.wiki_splitter.addWidget(self.document_panel)
+            self.wiki_splitter.addWidget(self.document_column)
             self.wiki_splitter.setStretchFactor(1, 1)
             self.wiki_splitter.setSizes([260, 740])
             layout.addWidget(self.wiki_splitter, 1)
@@ -56,9 +83,12 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         else:
             self.wiki = None
             layout.addWidget(self.document_panel, 1)
-        self._build_document_properties(layout, toolbar)
+        self._build_document_properties(column, toolbar)
         self._build_editor_actions(self.document_layout)
         self._build_reading_controls(toolbar)
+        if self.wiki is not None:
+            # Keep the search box level with the document toolbar row.
+            self.wiki.search.setFixedHeight(max(self.wiki.search.sizeHint().height(), toolbar.sizeHint().height()))
         self.status = StatusLine()
         layout.addWidget(self.status)
         self.page_loading = qt.QProgressBar()
@@ -135,6 +165,7 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.edit_mode.hide()
         toolbar.addWidget(self.edit_mode)
         self.toc_button = qt.QPushButton('Contents')
+        self.toc_button.setFlat(True)
         self.toc_button.setToolTip('Jump to a heading')
         self.toc_button.clicked.connect(self.show_contents)
         toolbar.addWidget(self.toc_button)
@@ -200,7 +231,16 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
     def _build_document_properties(self, layout, toolbar):
         self.properties = MarkdownProperties(self)
         self.properties.changed.connect(self._apply_properties)
+        # Property links use the same resolution as wiki links in the body.
+        self.properties.link_activated.connect(self.follow_link)
+        self.properties.tag_activated.connect(self.search_tag)
         layout.insertWidget(1, self.properties)
+        self._properties_align_timer = qt.QTimer(self)
+        self._properties_align_timer.setSingleShot(True)
+        self._properties_align_timer.setInterval(0)
+        self._properties_align_timer.timeout.connect(self._align_properties)
+        self.pages.currentChanged.connect(lambda index: self._properties_align_timer.start())
+        self.properties.layout_changed.connect(self._properties_align_timer.start)
         self.properties.hide()
         self.properties_button = qt.QToolButton(self)
         self.properties_button.setText('…')
@@ -208,7 +248,7 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.properties_button.setToolTip('Document properties')
         self.properties_button.setPopupMode(qt.QToolButton.ToolButtonPopupMode.InstantPopup)
         self.properties_menu = qt.QMenu(self.properties_button)
-        self.add_property_action = self.properties_menu.addAction('Add YAML property…', lambda: self.properties.edit_property())
+        self.add_property_action = self.properties_menu.addAction('Add property', lambda: self.properties.edit_property())
         self.edit_yaml_action = self.properties_menu.addAction('Edit YAML…', self.properties.edit_yaml)
         self.properties_button.setMenu(self.properties_menu)
         self.properties_button.setVisible(self.allow_edit)
@@ -221,6 +261,7 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self._properties_timer.setSingleShot(True)
         self._properties_timer.setInterval(200)
         self._properties_timer.timeout.connect(lambda: self.properties.refresh(self.editor.toPlainText()))
+        self._properties_timer.timeout.connect(self.formatted.refresh_available)
         self.editor.textChanged.connect(lambda: self._properties_timer.start())
 
     def _build_reading_controls(self, toolbar):
@@ -229,8 +270,10 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.diagrams_button.hide()
         toolbar.addWidget(self.diagrams_button)
         self._build_reading_appearance(toolbar)
-        from ..readers.read_aloud import ReadAloud, reader_text
-        self.speech = ReadAloud(self, lambda: reader_text(self.browser), text_widget=self.browser)
+        from ..readers.read_aloud import ReadAloud
+        from .speech import prepare_document
+        self.speech = ReadAloud(self, None, text_widget=self.browser,
+                                prepared_provider=lambda: prepare_document(self.browser))
         self.speech.anchor = reader_button(self, 'Read aloud', action=self.speech.action, icon='speaker')
         toolbar.addWidget(self.speech.anchor)
         self.browser.textChanged.connect(self.speech.stop)
@@ -251,9 +294,25 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.edit_mode.setCurrentIndex(index)
 
     def _change_edit_mode(self, index):
+        if not self.formatted.forcing:
+            self.preferred_edit_mode = self.edit_mode.currentData()
         self._sync_formatted()
         if self.edit_button.isChecked():
             self.set_editing(True)
+
+    def _restore_preferred_edit_mode(self):
+        """Undo a previous document's Source fallback without moving focus."""
+        if self.edit_mode.currentData() == self.preferred_edit_mode:
+            return
+        if self.preferred_edit_mode == 'formatted' and self.formatted.unavailable_reason(self.editor.toPlainText()):
+            return
+        blocked = self.edit_mode.blockSignals(True)
+        self.edit_mode.setCurrentIndex(self.edit_mode.findData(self.preferred_edit_mode))
+        self.edit_mode.blockSignals(blocked)
+        if self.edit_button.isChecked():
+            self.pages.setCurrentWidget(self.active_editor())
+            self.properties.set_editable(self.edit_mode.currentData() == 'formatted')
+            self._update_edit_actions()
 
     def _update_edit_actions(self):
         if not hasattr(self, 'undo_action'):
@@ -414,6 +473,8 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         self.document_title.setText(path.name)
         self.editor.setPlainText(text)
         self.editor.document().setModified(False)
+        self.formatted.refresh_available()
+        self._restore_preferred_edit_mode()
         if self.edit_button.isChecked() and self.edit_mode.currentData() == "formatted":
             self._load_formatted()
         self._render_source(text, preserve_selection=False)
@@ -426,6 +487,14 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         else:
             self.browser.verticalScrollBar().setValue(0)
         return True
+
+    def search_tag(self, tag):
+        """Search the library for a tag clicked in Properties."""
+        if self.wiki is not None:
+            self.wiki.search.setText('#' + tag)
+            self.wiki.search.setFocus()
+        else:
+            self.status.setText(f'Tag: #{tag}')
 
     def _apply_properties(self, updated):
         if not self.allow_edit:
@@ -465,6 +534,8 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
 
     def follow_link(self, link):
         url = qt.QUrl(link)
+        if url.scheme() in ('callout-edit', 'callout-edit-end'):
+            return  # Formatted-editing callout markers are not navigation.
         if url.scheme() == 'callout':
             try:
                 callout = self._callouts[int(url.path())]
@@ -576,6 +647,22 @@ class MarkdownViewer(MarkdownReadingMixin, MarkdownEditingMixin, qt.QWidget):
         super().resizeEvent(event)
         if hasattr(self, '_diagram_renderer'):
             self._fit_diagrams()
+        if hasattr(self, '_properties_align_timer'):
+            self._properties_align_timer.start()
+
+    def _align_properties(self):
+        """Line the Properties panel up with the active page's text column."""
+        page = self.pages.currentWidget()
+        document = getattr(page, 'document', None)
+        if not callable(document) or not self.properties.isVisible():
+            return
+        frame = document().rootFrame().frameFormat()
+        # The root frame margin already includes Qt's document margin.
+        inset = page.frameWidth()
+        origin = page.viewport().mapTo(self, qt.QPoint(0, 0)).x() - self.properties.mapTo(self, qt.QPoint(0, 0)).x()
+        left = max(0, int(origin + inset + frame.leftMargin()))
+        right = max(0, int(self.properties.width() - origin - page.viewport().width() + inset + frame.rightMargin()))
+        self.properties.set_column_margins(left, right)
 
     def closeEvent(self, event):
         self.browser.inline_videos.clear()

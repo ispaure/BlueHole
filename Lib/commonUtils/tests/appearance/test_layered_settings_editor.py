@@ -1,5 +1,17 @@
 """Mixed field callbacks keep sparse overrides and reset identities independent."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -24,11 +36,13 @@ class LayeredSettingsEditorTests(QtTestCase):
                 editor.resize(500, 300)
                 editor.sections.setCurrentIndex(1)
                 editor.show()
+                editor.activateWindow()
                 field = editor.fields['Other', 'name_str']
                 field.setText('Saved value')
                 field.setFocus()
+                self.wait_until(lambda: app.focusWidget() is field,
+                                message='Settings field did not receive keyboard focus before save')
                 field.setSelection(1, 4)
-                app.processEvents()
                 scroll = editor.sections.currentWidget().verticalScrollBar()
                 scroll.setValue(30)
                 position = scroll.value()

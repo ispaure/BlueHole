@@ -17,8 +17,8 @@ remains visible until the replacement is ready, and failures clear the indicator
 
 The shared Markdown reader opens local `.md` and `.markdown` documents with headings,
 links, images, tables and fenced code. It also supports local wiki-style links,
-Obsidian-style callouts and a limited YAML properties editor. It is a document
-reader/editor, not an Obsidian vault manager: there is no vault search, plugin system
+callouts and a typed YAML properties editor. It is a document
+reader/editor, not a vault manager: there is no vault search, plugin system
 or vault-wide property registry.
 
 ## Read and navigate
@@ -54,7 +54,8 @@ the file or editing font. Reading follows the host's light/dark palette. F11 tog
 fullscreen. Escape closes Contents/Find first, then leaves fullscreen. Missing or
 unreadable linked documents show an error and retain the current page.
 
-Callouts display as quote panels. A `+` callout starts expanded; a `-` callout starts
+Callouts display as quote panels with their headings inside the panel. A `+`
+callout starts expanded, and a `-` callout starts
 collapsed. Click its title to fold/unfold it. Folding never changes the file. Embedded
 HTML is shown literally; this is not a full web-page renderer.
 
@@ -101,19 +102,31 @@ controls appear only while editing; Replace all is one undo step. Preview-only w
 
 ## Edit properties
 
-A leading YAML block appears as properties. In Formatted mode, add/edit/remove a
-property, or use **Edit YAML…** for the raw header. The first property can be added
-through the properties menu even when the empty panel is hidden.
+A leading YAML block appears as a **Properties** panel above the document, aligned
+with the text. Click **Properties** to fold it. Each row shows the property's type
+icon, its name and its value. Tags and lists appear as pills, and wiki links and
+web addresses in values are clickable. Reading shows the panel read-only; a
+document without properties shows nothing.
 
-Basic text, lists of text, numbers, booleans, ISO dates and date-times have field
-editors. Nested mappings, tags, anchors and complex values remain raw YAML. The
-built-in parser implements a subset of YAML; it does not validate the full language.
-Use Source/raw YAML when a value is too complex for a field editor.
+While editing in Formatted mode, edit a value in place: type text or a number and
+press Enter, tick a checkbox, pick a date from the calendar button, or type into a
+list and press Enter to add an item (commas separate several tags). The **×** on a
+pill removes it. Click a property's type icon for **Property type**, **Rename…**
+and **Remove**. **+ Add property** adds one; a document without properties offers
+only a small **+ Add property** while editing. **…** → **Edit YAML…** edits the raw
+header.
 
-Body editing retains frontmatter, and a basic property edit patches that field's
-lines while preserving unrelated text. Invalid properties remain visible with an
-error. An unclosed header switches to Source so editing cannot consume the body.
-Dates use `YYYY-MM-DD`; names must be unique and nonempty.
+Types are Text, List, Number, Checkbox, Date, Date & time, Tags and Aliases.
+Changing a type converts the value where it can and empties it otherwise. Nested
+mappings, anchors, lists of non-text values and other complex values stay raw
+YAML; edit them with **Edit YAML…** or in Source. The built-in parser implements a
+subset of YAML; it does not validate the full language.
+
+Body editing retains frontmatter, and a property edit patches only that property's
+lines while preserving comments and unrelated text. Invalid properties remain
+visible with an error and do not block Formatted editing. Only an unclosed header
+switches to Source so editing cannot consume the body. Dates use `YYYY-MM-DD`;
+names must be unique and nonempty.
 
 ## Save without losing changes
 
@@ -149,9 +162,12 @@ Click the speaker icon to open Read aloud and press Play. Language defaults to
 **Automatic (detect text)** and chooses an installed voice for the passage’s
 language locally. You can choose a language and voice manually. A selected passage takes
 priority; otherwise playback starts from the visible reading area. Speech follows
-the rendered reading view: links read their visible labels without the underlying
-destinations, and formatting markers are omitted. URLs and code written visibly
-in the document remain readable. The same button
+the rendered reading view. It reads link labels and captions, pauses between
+table cells and rows, and says checked or unchecked before tasks. It reads an
+expanded callout’s title and body, or the title of a collapsed callout. Footnote
+text has a spoken cue. URLs and code written visibly in the document remain
+readable. Image alt text, hidden comments and formatting markers are silent.
+The same button
 changes to Pause while speaking and Resume while paused. Engines without pause/resume
 support disable it during playback; Stop remains available. The speed slider snaps
 from 50% to 200% in 25% steps, with gray limit labels and the selected percentage.
@@ -258,11 +274,11 @@ automatically. Drops into unsaved documents use absolute file URLs.
 Images remain in their original locations; move them together with the document
 when sharing relative references. A drop can be undone in one step.
 
-Use Obsidian image embeds such as `![[assets/demo.gif|400]]` or standard Markdown
+Use wiki-style image embeds such as `![[assets/demo.gif|400]]` or standard Markdown
 `![Demo|400](../../../ui/markdown/user_docs/assets/demo.gif)` to request a width in pixels. Add `|400x200` for
 an explicit width and height. Both forms shrink proportionally if needed to fit
 the page; smaller images stay small. The source size survives editing and saving.
-Obsidian targets may contain spaces and `#`, for example `![[photo #1.png|400]]`.
+Wiki-style targets may contain spaces and `#`, for example `![[photo #1.png|400]]`.
 PNG, JPEG and WebP share the same panel-width and paragraph-spacing rules as GIF.
 Pasted references such as `![Concept_Katia_01_SD.jpg]\(Concept_Katia_01_SD.webp)`
 also preview the destination in parentheses. The label is alt text, so its filename

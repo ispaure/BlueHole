@@ -1,4 +1,17 @@
 """Portable local Markdown documentation catalog, without GUI dependencies."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -41,7 +54,7 @@ class MarkdownWiki:
 
     @staticmethod
     def title(text, fallback):
-        # A title may follow Obsidian/YAML properties and separating blank
+        # A title may follow YAML properties and separating blank
         # lines, but never scan past introductory body text or into YAML.
         parts = split_frontmatter(text.lstrip('\ufeff'))
         lines = parts.body.splitlines()

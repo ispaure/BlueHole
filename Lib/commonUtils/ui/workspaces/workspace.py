@@ -1,4 +1,17 @@
 """Reusable Qt dock-backed document tabs with cooperative view shutdown."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from .. import pyside as qt
 from dataclasses import dataclass
 from weakref import WeakSet
@@ -13,6 +26,18 @@ _workspaces = WeakSet()
 _DOCK_AREAS = (qt.Qt.DockWidgetArea.LeftDockWidgetArea |
                qt.Qt.DockWidgetArea.RightDockWidgetArea |
                qt.Qt.DockWidgetArea.TopDockWidgetArea)
+
+
+def tab_tooltip(view):
+    """A view's tab hover detail: its own `workspace_tab_tooltip`, else a child's."""
+    detail = view.property('workspace_tab_tooltip')
+    if detail:
+        return detail
+    for child in view.findChildren(qt.QWidget):
+        detail = child.property('workspace_tab_tooltip')
+        if detail:
+            return detail
+    return None
 
 
 class WorkspaceDock(qt.QDockWidget):
@@ -234,6 +259,13 @@ class Workspace(WorkspaceDragMixin, qt.QMainWindow):
                     self.populate_tab_menu(menu, dock)
                     menu.exec(event.globalPos())
                     menu.deleteLater()
+                    return True
+            if isinstance(watched, qt.QTabBar) and event.type() == qt.QEvent.Type.ToolTip:
+                dock = self._tab_dock(watched, watched.tabAt(event.pos()))
+                detail = tab_tooltip(dock.widget()) if dock and dock.widget() else None
+                if detail:
+                    # Views may publish context (such as storage location) for their tab.
+                    qt.QToolTip.showText(event.globalPos(), f'{dock.windowTitle()}\n{detail}', watched)
                     return True
             if isinstance(watched, qt.QTabBar):
                 if event.type() == qt.QEvent.Type.MouseButtonPress and event.button() == qt.Qt.MouseButton.LeftButton:

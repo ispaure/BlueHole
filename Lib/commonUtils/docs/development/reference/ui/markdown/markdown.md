@@ -17,9 +17,16 @@ The placeholder changes only the rendered resource, preserving authored syntax.
 
 Native HTML previews accept a host-supplied `image_source` returning
 `("video/<type>", "http://127.0.0.1:<port>/<capability>")` for video targets.
+Hosts can return `("video/<type>", VideoPlaceholder(key))` to render a
+`data-video-key` attribute and supply the media URL after a playback action.
 They emit inline video controls with no preload and a loopback-only media policy.
 The host owns stream lifetime, access checks and cleanup; previews never fetch
 an authored external video URL.
+
+Qt storage adapters can return a callable from `video_source(url)`. The
+inline card calls it on a worker after Play, passing a cancellation predicate.
+Return a playable URL or `None`. Hiding or retiring the card cancels pending
+work. The storage adapter owns the stream and its cleanup.
 
 Use `MarkdownViewer` for embedding and `MarkdownWindow` / `open_markdown` for a
 standalone or document-hosted window. They render Markdown with Qt without a web
@@ -36,6 +43,7 @@ buffer. Loading/new-document transitions reset rich baselines explicitly.
 | Component | Dependencies and responsibility |
 | --- | --- |
 | [FormattedEditing](../../../../../ui/markdown/formatted.py) | Source/rich editors, mode selector, document state and three callbacks; import, synchronize and format rich edits without knowing the viewer |
+| [Callout editing](../../../../../ui/markdown/callout_editing.py) | GUI-free text conversion; prepares supported callouts for Qt import and rebuilds their syntax from Qt's export |
 | [SearchHighlights](../../../../../ui/markdown/search.py) | Text surfaces, search controls, page stack and library-query callback; scoped transient selections and its parented refresh timer |
 | [TableEditing](../../../../../ui/markdown/tables.py) | Rich editor, menu, action factory and enabled predicate; table actions and undo operations |
 | Viewer | Document navigation, signal integration, lifecycle and stable embedding entry points |
@@ -130,14 +138,42 @@ Actual formatted edits use Qt's Markdown writer and can normalize or lose unsupp
 syntax. The mode selector exposes this guidance through its tooltip and accessible
 description rather than writing an informational status on entering editing.
 Entering editing does not replace existing notices with that guidance.
-Source is the precise editing route; callout documents automatically select
-it. Supported live inline/fence editing keeps typed spellings while editing; that is
+Source is the precise editing route. Top-level callouts with paragraph bodies stay
+editable in Formatted mode: `callout_editing.py` imports each callout's type as an
+internal `callout-edit:` badge link followed by its title as ordinary inline
+Markdown (wiki links included), and its end as a zero-width marker, then rebuilds
+the exact `> [!type]` header, fold sign and quoted body from Qt's export. Qt still
+re-wraps soft line breaks inside a paragraph, as it does everywhere in Formatted
+mode. Nested callouts; lists, tables, headings, thematic breaks or code inside a
+callout; lazy continuation lines and unclosed frontmatter select
+Source instead and disable the Formatted menu item with the reason as its tooltip.
+The blocking callout (or the opening `---` of unclosed frontmatter) is tinted red in
+the Source editor with a tagged extra selection that search highlighting preserves.
+The source is re-checked as it changes, so a repair clears the tint and re-enables
+Formatted. That
+fallback is per document: opening a document that supports formatted editing
+restores the mode the reader last chose explicitly. Supported live inline/fence editing keeps typed spellings while editing; that is
 not a full extension-aware round-trip guarantee for arbitrary documents.
 
 Frontmatter handling is separate from the body. Basic property patches preserve
 unrelated header lines/body; complex YAML remains raw. The built-in parser has no
 YAML dependency and implements a deliberate subset, not full YAML validation or
-object construction. An unclosed frontmatter block forces Source mode.
+object construction. An unclosed frontmatter block selects Source mode; YAML
+values never make Formatted editing unavailable.
+
+`formats.markdown.property_editing` is the typed property model shared by Qt and
+native hosts: Obsidian type names (`text`, `multitext`, `number`, `checkbox`,
+`date`, `datetime`, `tags`, `aliases`), `property_rows()`, value conversion on a
+type change, `rename_property()` and `apply_edit()` for structured
+`set`/`add`/`rename`/`type`/`remove` edits. Plain text is written unquoted when it
+round-trips, and an empty value is written as a bare `name:`. `PropertyTypes`
+holds a host's type assignments; its optional `save(name, kind)` persists one,
+for example by merging it into a vault's `types.json` with `assign_type()`.
+`MarkdownProperties.set_types()` installs one in the Qt panel, which emits
+`link_activated` and `tag_activated` for its hosts.
+`ui.native.markdown_properties` renders the same rows as HTML: the read-only form
+has no script, and the editable form plus `PROPERTIES_SCRIPT` reports edits through
+`window.markdownPropertyEdits`.
 
 Saves stage beside the destination, flush and atomically replace, preserving mode
 bits. Changed-on-disk files and symlink destinations are refused. Conflict detection
@@ -147,7 +183,7 @@ where present; other line endings can normalize in Qt. Failed saves retain edits
 ## Rendering and optional services
 
 Local navigation accepts Markdown, including relative/wiki aliases and heading
-fragments. It does not search an Obsidian vault. HTTP/HTTPS/mail links use the OS;
+fragments. It does not search a vault. HTTP/HTTPS/mail links use the OS;
 unsupported local types/schemes do not launch. Embedded HTML remains literal.
 Reading appearance affects the reading pane only, not authored content/editor fonts.
 
@@ -196,7 +232,9 @@ backend-specific credential or encryption dependency.
 
 Pass `directory=Directory(Path(...))` (or a path) to `MarkdownViewer`,
 `MarkdownWindow` or `open_markdown`. This adds an inline left tree and search;
-without it the existing single-document layout is unchanged. With no initial
+without it the existing single-document layout is unchanged. The search box sits
+above the tree at the tree's width, level with the document toolbar; the toolbar
+and its Back/Forward/Up controls start at the document column's left edge. With no initial
 path, the directory's same-named `.md`, `README.md`, `index.md`, or first available
 page opens. An empty directory leaves the viewer empty.
 
@@ -284,12 +322,12 @@ surfaces pause playback; removing images or navigating retires unused decoders.
 Relative resources resolve through the document base URL. A retained image object
 handler caps drawing at the page width and scales both dimensions together,
 including explicit `|widthxheight` hints. Resizing does not mutate image formats,
-source, dirty state or undo history. Obsidian `![[image.gif|400]]` and standard
+source, dirty state or undo history. Wiki-style `![[image.gif|400]]` and standard
 `![Caption|400](../../../../../ui/markdown/image.gif)` hints share `formats.markdown.images.image_size`;
 wiki embeds retain their exact source through formatted editing/export. Direct animation loading
 respects protected local roots and never bypasses a supplied resource loader.
 Provider-backed resources retain their existing static rendering contract.
-Obsidian image targets can contain literal spaces and `#` in filenames, including
+Wiki-style image targets can contain literal spaces and `#` in filenames, including
 PNG/JPEG/WebP images; the importer encodes these for Qt without altering saved source.
 
 Image paragraphs use text-based minimum line heights in Read and Formatted modes,

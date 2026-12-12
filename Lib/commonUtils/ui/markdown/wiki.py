@@ -1,4 +1,17 @@
 """Inline documentation navigation for the shared Markdown viewer."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from ...search.policy import SEARCH_DEBOUNCE_MS
 from ...formats.markdown.wiki import MarkdownWiki, documentation_root
 from .. import pyside as qt
@@ -37,11 +50,9 @@ class WikiPanel(qt.QWidget):
         self.notice.setWordWrap(True)
         self.notice.setTextFormat(qt.Qt.TextFormat.PlainText)
         self.notice.hide()
-        search_row = qt.QHBoxLayout()
-        search_row.addWidget(qt.QLabel('Documentation Library'))
-        search_row.addWidget(self.search, 1)
-        layout.addLayout(search_row)
-        for widget in (self.mode, self.tree, self.notice):
+        # The search shares the document toolbar's row, spanning the tree.
+        layout.setSpacing(viewer.navigation_toolbar.spacing())
+        for widget in (self.search, self.mode, self.tree, self.notice):
             layout.addWidget(widget)
         layout.setStretch(2, 1)
         self.timer = qt.QTimer(self)

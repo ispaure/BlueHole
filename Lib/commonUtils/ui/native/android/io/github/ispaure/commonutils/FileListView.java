@@ -1,3 +1,6 @@
+// Copyright (c) 2020-2026 Marc-André Voyer
+// SPDX-License-Identifier: MIT
+
 package io.github.ispaure.commonutils;
 
 import android.content.Context;
@@ -11,6 +14,12 @@ import android.graphics.RectF;
 import android.graphics.Rect;
 import android.text.TextUtils;
 import android.util.SparseArray;
+import android.util.SparseIntArray;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TouchDelegate;
@@ -27,6 +36,7 @@ import android.widget.TextView;
 public final class FileListView extends ListView {
     // Native dp/sp; consumers may override these before publishing rows.
     private int rowHeight = 48, bodyText = 17, captionText = 13, iconSize = 28;
+    private int titleLines = 1;
     public interface Listener {
         void onActivate(int index, int generation);
         void onVisible(int index, int generation);
@@ -61,10 +71,22 @@ public final class FileListView extends ListView {
     private int generation;
     private Bitmap folderIcon, fileIcon;
     private final SparseArray<Bitmap> thumbnails = new SparseArray<>();
+    private final SparseArray<String> accessoryCaptions = new SparseArray<>();
+    private final SparseIntArray accessoryColors = new SparseIntArray();
     private final Rows rows = new Rows();
     private int createdRows;
     private boolean observeRows;
     private boolean contextActions;
+    private boolean selectionIndicators;
+    private Bitmap uncheckedIcon, checkedIcon;
+
+    public void setSelectionIndicators(boolean active, Bitmap unchecked, Bitmap checked) {
+        selectionIndicators = active;
+        uncheckedIcon = unchecked;
+        checkedIcon = checked;
+        invalidateViews();
+    }
+
     private String rowKind = "File";
     private int textColor, mutedColor, surfaceColor, selectedTextColor, selectedColor, accentColor;
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -90,7 +112,7 @@ public final class FileListView extends ListView {
             if (listener != null) listener.onActivate(position, generation);
         });
         setOnItemLongClickListener((parent, view, position, id) -> {
-            if (!contextActions || !isEnabled()) return false;
+            if (!contextActions || selectionIndicators || !isEnabled()) return false;
             selectRow(position);
             if (listener != null) listener.onContext(position, generation);
             return true;
@@ -101,12 +123,23 @@ public final class FileListView extends ListView {
         rowHeight = height; bodyText = body; captionText = caption; iconSize = icon;
     }
 
+    public void setTitleLines(int lines) { titleLines = lines; }
+
+    private int actionWidth() { return titleLines == 2 ? 44 : rowHeight; }
+
     public void setListener(Listener value) { listener = value; }
     public void setObserveRows(boolean enabled) { observeRows = enabled; }
     public void setContextActions(boolean enabled) {
         contextActions = enabled;
         invalidateViews();
     }
+    private Integer entryIconColor;
+
+    public void setEntryIconColor(int color) {
+        entryIconColor = color;
+        invalidateViews();
+    }
+
     public void setRowKind(String kind) { rowKind = kind; }
     public void setPalette(int text, int muted, int surface, int selectedText, int selected, int accent, int border, boolean highContrast) {
         textColor = text;
@@ -184,6 +217,8 @@ public final class FileListView extends ListView {
         landingIcon = null; dragToken = null;
         generation = revision;
         thumbnails.clear();
+        accessoryCaptions.clear();
+        accessoryColors.clear();
         clearChoices();
         rows.notifyDataSetChanged();
         setSelection(0);
@@ -211,9 +246,45 @@ public final class FileListView extends ListView {
         if (visible >= 0 && visible < getChildCount()) {
             Holder holder = (Holder) getChildAt(visible).getTag();
             holder.preview = image != null;
-            holder.icon.setImageBitmap(image != null ? image : defaultIcon(index));
+            if (!selectionIndicators) holder.icon.setImageBitmap(image != null ? image : defaultIcon(index));
             paint(getChildAt(visible), isItemChecked(index));
         }
+    }
+
+    public void setRowAccessoryCaption(int index, String caption, int color, int revision) {
+        if (revision != generation || index < 0 || index >= titles.length) return;
+        if (caption.isEmpty()) {
+            accessoryCaptions.remove(index);
+            accessoryColors.delete(index);
+        } else {
+            accessoryCaptions.put(index, caption);
+            accessoryColors.put(index, color);
+        }
+        int visible = index - getFirstVisiblePosition();
+        if (visible >= 0 && visible < getChildCount()) {
+            Holder holder = (Holder) getChildAt(visible).getTag();
+            if (holder.index == index && holder.revision == revision) bindAccessoryCaption(holder, index);
+        }
+    }
+
+    private void bindAccessoryCaption(Holder holder, int index) {
+        String caption = accessoryCaptions.get(index);
+        String name = (depths.length > 0 ? "Actions for " : "Select ") + titles[index];
+        holder.actions.setIncludeFontPadding(caption == null);
+        holder.actions.setLineSpacing(caption == null ? 0 : -dp(4), 1f);
+        if (caption == null) {
+            holder.actions.setTextSize(24);
+            holder.actions.setText("⋯");
+        } else {
+            SpannableString text = new SpannableString(caption + "\n⋯");
+            text.setSpan(new ForegroundColorSpan(accessoryColors.get(index)), 0, caption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), 0, caption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new AbsoluteSizeSpan(24, true), caption.length() + 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            holder.actions.setTextSize(12);
+            holder.actions.setText(text);
+            name += ", " + caption;
+        }
+        holder.actions.setContentDescription(name);
     }
 
     public void selectRow(int position) {
@@ -297,6 +368,7 @@ public final class FileListView extends ListView {
         holder.subtitle.setText("");
         holder.icon.setImageDrawable(null);
         holder.actions.setOnClickListener(null);
+        holder.actions.setText("");
         holder.actions.setContentDescription("");
         view.setContentDescription("");
     }
@@ -311,8 +383,12 @@ public final class FileListView extends ListView {
         holder.subtitle.setTextColor(selected ? foreground : mutedColor);
         holder.actions.setTextColor(selected ? foreground : accentColor);
         if (holder.disclosure != null) holder.disclosure.setTextColor(selected ? foreground : accentColor);
-        if (holder.preview) holder.icon.clearColorFilter();
-        else holder.icon.setColorFilter(selected ? foreground : accentColor);
+        if (selectionIndicators) {
+            holder.icon.setImageBitmap(selected ? checkedIcon : uncheckedIcon);
+            holder.icon.setColorFilter(selected ? (outlined ? foreground : accentColor) : mutedColor);
+        } else if (holder.preview) holder.icon.clearColorFilter();
+        else holder.icon.setColorFilter(entryIconColor != null && !outlined
+            ? entryIconColor : selected ? foreground : accentColor);
     }
 
     private static final class Holder {
@@ -334,14 +410,14 @@ public final class FileListView extends ListView {
             if (action != null && action.getVisibility() == View.VISIBLE) {
                 Rect hit = new Rect();
                 action.getHitRect(hit);
-                hit.left = hit.right - dp(rowHeight);
+                hit.left = hit.right - dp(actionWidth());
                 actionTouch = new TouchDelegate(hit, action);
             }
         }
 
         @Override public boolean dispatchTouchEvent(MotionEvent event) {
             // The action owns a full row-height-wide slot, separate from the filename.
-            if (contextActions && FileListView.this.isEnabled() && actionTouch != null
+            if (contextActions && !selectionIndicators && FileListView.this.isEnabled() && actionTouch != null
                     && actionTouch.onTouchEvent(event)) return true;
             return super.dispatchTouchEvent(event);
         }
@@ -383,8 +459,9 @@ public final class FileListView extends ListView {
                 text.setOrientation(LinearLayout.VERTICAL);
                 text.setPadding(dp(6), 0, dp(4), 0);
                 holder.title = new TextView(getContext());
-                holder.title.setSingleLine(true);
-                holder.title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                holder.title.setSingleLine(titleLines == 1);
+                holder.title.setMaxLines(titleLines);
+                holder.title.setEllipsize(titleLines == 2 ? TextUtils.TruncateAt.END : TextUtils.TruncateAt.MIDDLE);
                 holder.title.setTextSize(bodyText);
                 holder.subtitle = new TextView(getContext());
                 holder.subtitle.setSingleLine(true);
@@ -395,13 +472,14 @@ public final class FileListView extends ListView {
                 holder.actions = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
                 holder.actions.setText("⋯");
                 holder.actions.setTextSize(24);
+                holder.actions.setMaxLines(2);
                 holder.actions.setGravity(Gravity.CENTER);
                 holder.actions.setPadding(0, 0, 0, 0);
                 holder.actions.setMinWidth(0);
                 holder.actions.setMinimumWidth(0);
                 holder.actions.setFocusable(false);
                 holder.actions.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-                row.addView(holder.actions, new LinearLayout.LayoutParams(dp(rowHeight), -1));
+                row.addView(holder.actions, new LinearLayout.LayoutParams(dp(actionWidth()), -1));
                 row.action = holder.actions;
                 row.setTag(holder);
                 recycled = row;
@@ -409,7 +487,9 @@ public final class FileListView extends ListView {
             holder.index = position;
             holder.revision = generation;
             int depth = position < depths.length ? Math.max(0, Math.min(32, depths[position])) : 0;
-            recycled.setPadding(dp(8 + depth * 12), 0, dp(4), 0);
+            boolean compactTree = titleLines == 2 && depths.length > 0;
+            int indent = compactTree ? 6 + Math.min(depth, 8) * 8 : 8 + depth * 12;
+            recycled.setPadding(dp(indent), 0, dp(compactTree ? 2 : 4), 0);
             int expanded = position < disclosures.length ? disclosures[position] : -1;
             boolean landing = position < landingRows.length && landingRows[position];
             if (expanded >= 0 && holder.disclosure == null) {
@@ -420,7 +500,7 @@ public final class FileListView extends ListView {
                 holder.disclosure.setMinimumWidth(0);
                 holder.disclosure.setFocusable(false);
                 ((LinearLayout) recycled).addView(holder.disclosure, 1,
-                        new LinearLayout.LayoutParams(dp(44), -1));
+                        new LinearLayout.LayoutParams(dp(compactTree ? 24 : 44), -1));
             }
             final int treeRevision = generation;
             final Holder bound = holder;
@@ -444,12 +524,13 @@ public final class FileListView extends ListView {
                     (expanded == 1 ? "Collapse " : "Expand ") + titles[position]);
             holder.icon.setImportantForAccessibility(expanded < 0 ?
                     View.IMPORTANT_FOR_ACCESSIBILITY_NO : View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            int iconSlot = expanded < 0 ? iconSize : Math.max(compactTree ? 22 : 32, iconSize);
             holder.icon.setLayoutParams(new LinearLayout.LayoutParams(
-                    dp(expanded < 0 ? iconSize : Math.max(32, iconSize)),
+                    dp(iconSlot),
                     dp(expanded < 0 ? iconSize : rowHeight)));
-            holder.icon.setPadding(expanded < 0 ? 0 : dp(Math.max(0, (32 - iconSize) / 2)),
+            holder.icon.setPadding(expanded < 0 ? 0 : dp(Math.max(0, (iconSlot - iconSize) / 2)),
                     expanded < 0 ? 0 : dp(Math.max(0, (rowHeight - iconSize) / 2)),
-                    expanded < 0 ? 0 : dp(Math.max(0, (32 - iconSize) / 2)),
+                    expanded < 0 ? 0 : dp(Math.max(0, (iconSlot - iconSize) / 2)),
                     expanded < 0 ? 0 : dp(Math.max(0, (rowHeight - iconSize) / 2)));
             holder.title.setPaintFlags(landing ? holder.title.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG
                     : holder.title.getPaintFlags() & ~Paint.UNDERLINE_TEXT_FLAG);
@@ -489,18 +570,20 @@ public final class FileListView extends ListView {
             holder.icon.setImageBitmap(thumbnails.get(position,
                     defaultIcon(position)));
             holder.preview = thumbnails.get(position) != null;
-            holder.actions.setVisibility(contextActions ? View.VISIBLE : View.GONE);
-            holder.actions.setContentDescription((depths.length > 0 ? "Actions for " : "Select ") + titles[position]);
+            holder.actions.setVisibility(contextActions && !selectionIndicators ? View.VISIBLE : View.GONE);
+            bindAccessoryCaption(holder, position);
             final int revision = generation;
             holder.actions.setOnClickListener(view -> {
-                if (contextActions && FileListView.this.isEnabled() && generation == revision && listener != null) {
+                if (contextActions && !selectionIndicators && FileListView.this.isEnabled() && generation == revision && listener != null) {
                     selectRow(position);
                     listener.onContext(position, revision);
                 }
             });
             recycled.setActivated(isItemChecked(position));
             paint(recycled, isItemChecked(position));
-            recycled.setContentDescription(titles[position] + (folders[position] ? ". Folder" : ". " + rowKind));
+            String identity = titles[position] + (folders[position] ? ". Folder" : ". " + rowKind);
+            if (selectionIndicators) identity += isItemChecked(position) ? ". Selected" : ". Not selected";
+            recycled.setContentDescription(identity);
             if (listener != null && observeRows) listener.onVisible(position, generation);
             return recycled;
         }

@@ -1,4 +1,17 @@
 """Optional tree metadata and local drag actions for reusable UIKit file cells."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import weakref
 
 from rubicon.objc import ObjCClass, ObjCProtocol, objc_method, objc_property, ns_from_py, SEL, CGRect
@@ -152,6 +165,8 @@ def bind(interface, cell, row):
         button.setTitle('⌄' if expanded else '›', forState=0)
         button.accessibilityLabel = ('Collapse ' if expanded else 'Expand ') + row.title
         button.setTitleColor(interface.appearance.apple_color('muted'), forState=0)
+    appearance = interface.appearance
+    cell.textLabel.font = cell.textLabel.font.fontWithSize(appearance.body_text)
     landing = bool(getattr(row, 'tree_landing', False))
     cell.textLabel.attributedText = (ObjCClass('NSAttributedString').alloc().initWithString(row.title,
         attributes={'NSUnderline': 1, 'NSFont': cell.textLabel.font, 'NSColor': cell.textLabel.textColor})
@@ -193,14 +208,17 @@ def layout(cell):
     interface = owner() if owner is not None else None
     if row is None or interface is None:
         return
-    left = 12 + min(32, max(0, row.tree_depth)) * 12
+    compact = interface.appearance.title_lines == 2
+    depth = max(0, row.tree_depth)
+    left = 6 + min(8, depth) * 8 if compact else 12 + min(32, depth) * 12
     height = float(cell.bounds.size.height)
     size = interface.appearance.icon_size
     cell.imageView.frame = CGRect((left, (height - size) / 2), (size, size))
     left += size + 4
     if getattr(row, 'tree_expanded', None) is not None:
-        cell.tree_disclosure.frame = CGRect((left, 0), (44, height))
-        left += 44
+        disclosure_width = 24 if compact else 44
+        cell.tree_disclosure.frame = CGRect((left, 0), (disclosure_width, height))
+        left += disclosure_width
     right = float(cell.contentView.bounds.size.width) - 4
     for label in (cell.textLabel, cell.detailTextLabel):
         frame = label.frame

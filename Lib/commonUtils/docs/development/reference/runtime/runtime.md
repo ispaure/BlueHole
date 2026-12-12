@@ -72,6 +72,21 @@ fallback is provided. Hosts own namespace constants, backup exclusions, metadata
 records and encrypted payloads. Changing a namespace/AAD string makes existing
 keys inaccessible; preserve those strings during consumer migrations.
 
+## Completion notifications
+
+`commonUtils.runtime.notifications.Notice` is the immutable event used by the
+Qt notification center. `commonUtils.ui.notifications.Notice` remains available
+for Qt consumers. Portable callers can create one `Completion(minimum_seconds,
+clock=...)` per admitted run and call `finish(source, title, message, outcome=...,
+observed=...)` on their presentation thread. The first terminal call consumes
+the run. It returns a uniquely identified notice for an unobserved success or
+failure at or above the duration threshold, measured with a monotonic clock.
+Cancel, duplicate, short and already observed events return `None`.
+
+The host maps terminal outcomes, constructs safe text, rechecks access for
+any action, and owns OS delivery and fallback. The Qt `Toast` accepts an
+optional `accepts` filter and can queue incoming notices with `queue=True`.
+
 ## Portable speech sessions
 
 `speech.utterances(text, start=0, end=None, limit=1000, breaks=())` yields
@@ -88,6 +103,16 @@ failure, disposal and stale engine completions never invoke it. Hosts may use it
 to fetch the next passage lazily, retaining their own cancellation and access
 checks. Qt `ReadAloud(..., on_finished=...)` forwards this event only when the user
 is reading the document rather than a text selection.
+
+`seek_position(seconds)` returns a signed approximate word index using the
+session speed and native word progress when available. The host may use
+`speech_word_starts(text, breaks)` to count words in adjacent segments and
+`seek_boundary(index, count)` to carry the remainder. On a backward step,
+add the preceding segment's word count before calling the helper again.
+`reposition(text, start, paused=True)` accepts a UTF-16 offset and publishes
+the new range while holding audio paused. A sequence host can supply
+`on_exhausted` and return true to retain the live session during a transition.
+The host then repositions or stops the session and owns cancellation and access.
 
 `PlaybackTimer(loop, changed=..., expired=..., clock=...)` tracks active listening
 time. Pause preserves the remaining budget; Play after expiry starts a fresh

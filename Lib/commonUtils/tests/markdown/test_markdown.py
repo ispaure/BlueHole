@@ -1,5 +1,17 @@
 """Markdown rendering, local link history, failures and browser activation."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -91,7 +103,7 @@ class MarkdownTests(QtTestCase):
         viewer.speech.show()
         viewer.speech.start()
         spoken = viewer.speech.session.text
-        self.assertIn('Heading\nReadable label and bold.', spoken)
+        self.assertIn('Heading\n\nReadable label and bold.', spoken)
         self.assertIn('Reference', spoken)
         self.assertNotIn('https://example.invalid', spoken)
         self.assertIn('https://visible.invalid/path', spoken)

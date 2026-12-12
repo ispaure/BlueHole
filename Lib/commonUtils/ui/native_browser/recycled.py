@@ -1,4 +1,17 @@
 """Viewport-bounded native browser; hosts supply appearance and workflow callbacks."""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import inspect
 from functools import partial
 from contextlib import contextmanager
@@ -131,10 +144,10 @@ class RecycledBrowser(NativeBrowser):
         rows = tuple(rows)
         super().set_entries(provider, directory, rows, location=location)
 
-    def set_tree(self, tree):
+    def set_tree(self, tree, *, preserve=False):
         self.dismiss_item_menu()
         self._population_epoch += 1
-        return super().set_tree(tree)
+        return super().set_tree(tree, preserve=preserve)
 
     @property
     def entries(self):
@@ -260,10 +273,13 @@ class RecycledBrowser(NativeBrowser):
     async def _select_row(self, row):
         if (not self.closed and not self.navigation_busy and row.epoch == self.epoch
                 and self._list_rows.get(row.entry.identity) is row and self._entry_current(row.entry)):
-            await self.select(row.entry)
-            if (self.on_item_actions is not None and row.epoch == self.epoch
-                    and self._entry_current(row.entry) and self.selected == row.entry.identity):
-                result = self.on_item_actions(row.entry.payload)
+            entry = await self.validate_cached_entry(row.entry)
+            if entry is None or not self._entry_current(entry):
+                return
+            await self.select(entry)
+            if (self.on_item_actions is not None and self._entry_current(entry)
+                    and self.selected == entry.identity):
+                result = self.on_item_actions(entry.payload)
                 if inspect.isawaitable(result):
                     await result
 
@@ -283,15 +299,16 @@ class RecycledBrowser(NativeBrowser):
                     and entry.identity in self._list_rows)
         return entry.identity in self.buttons
 
-    def _set_row_thumbnail(self, row, image):
+    def _set_row_thumbnail(self, row, image, *, cache=True):
         key = row.entry.identity, row.entry.revision
-        decoded = self.work.decoded.get(key)
+        decoded = self.work.decoded.get(key) if cache else None
         if decoded is None:
             decoded = thumbnail_image(image, size=self.native_list.icon_size)
+        if cache:
             self.work.decoded[key] = decoded
-        self.work.decoded.move_to_end(key)
-        while len(self.work.decoded) > 64:
-            self.work.decoded.popitem(last=False)
+            self.work.decoded.move_to_end(key)
+            while len(self.work.decoded) > 64:
+                self.work.decoded.popitem(last=False)
         row.thumbnail = True
         row.icon = decoded
         self._list_thumbnail_rows[row.entry.identity] = row
@@ -362,6 +379,8 @@ class RecycledBrowser(NativeBrowser):
             self._item_menu = None
 
     TILE_ROW_HEIGHT = 164
+    TILE_OVERSCAN = 2
+    tile_columns = 2
 
     def _clear_tiles(self):
         restore = getattr(self, '_tile_restore', None)
@@ -381,7 +400,7 @@ class RecycledBrowser(NativeBrowser):
             for child in list(self.items.children):
                 self.items.remove(child)
 
-    def _render_tiles(self):
+    def _render_tiles(self, position=0):
         if self.closed:
             return
         self._cancel()
@@ -396,7 +415,7 @@ class RecycledBrowser(NativeBrowser):
         if not self._tile_entries:
             self._tile_rows.add(toga.Label('No matching items.' if self.search.value else 'This folder is empty.'))
         else:
-            self._update_tile_window(0)
+            self._update_tile_window(position)
         self.page_label.text = ''
 
     def _tile_scrolled(self, widget, **kwargs):
@@ -406,12 +425,15 @@ class RecycledBrowser(NativeBrowser):
 
     def _update_tile_window(self, position):
         entries = self._tile_entries
-        total = (len(entries) + 1) // 2
+        columns = self.tile_columns
+        total = (len(entries) + columns - 1) // columns
         if not total:
             return
         height = self._tile_scroll.layout.content_height or self._app.main_window.size.height or 640
-        count = min(40, max(6, int(height / self.TILE_ROW_HEIGHT) + 5))
-        start = min(max(0, total - count), max(0, int(position / self.TILE_ROW_HEIGHT) - 2))
+        overscan = self.TILE_OVERSCAN
+        visible = max(2, int(height / self.TILE_ROW_HEIGHT) + 1)
+        count = min(40, visible + 2 * overscan)
+        start = min(max(0, total - count), max(0, int(position / self.TILE_ROW_HEIGHT) - overscan))
         end = min(total, start + count)
         if self._tile_range == (start, end):
             return
@@ -420,7 +442,8 @@ class RecycledBrowser(NativeBrowser):
         try:
             for row_index in set(self._tile_row_views) - set(range(start, end)):
                 self._tile_rows.remove(self._tile_row_views.pop(row_index))
-                for entry in entries[row_index * 2:row_index * 2 + 2]:
+                first = row_index * columns
+                for entry in entries[first:first + columns]:
                     self._retire_tile(entry.identity)
             self._tile_top.style.height = start * self.TILE_ROW_HEIGHT
             self._tile_bottom.style.height = (total - end) * self.TILE_ROW_HEIGHT
@@ -428,10 +451,11 @@ class RecycledBrowser(NativeBrowser):
                 if row_index in self._tile_row_views:
                     continue
                 row = toga.Box(style=Pack(direction=ROW, height=self.TILE_ROW_HEIGHT))
-                for entry in entries[row_index * 2:row_index * 2 + 2]:
+                first = row_index * columns
+                for entry in entries[first:first + columns]:
                     row.add(self._tile_card(entry))
-                if len(row.children) == 1:
-                    row.add(toga.Box(style=Pack(flex=1)))
+                if len(row.children) < columns:
+                    row.add(toga.Box(style=Pack(flex=columns - len(row.children))))
                 self._tile_row_views[row_index] = row
                 self._tile_rows.insert(offset, row)
             self.highlight_selection()
@@ -500,6 +524,9 @@ class RecycledBrowser(NativeBrowser):
     async def _select_pressed(self, entry, widget, **kwargs):
         with self.population_paused():
             if self.closed or self.navigation_busy or not self._entry_current(entry):
+                return
+            entry = await self.validate_cached_entry(entry)
+            if entry is None or not self._entry_current(entry):
                 return
             if entry.container and self.on_open_folder:
                 self.navigation_busy = True

@@ -1,5 +1,17 @@
 """Contextual row buttons never activate a file or act on replaced sources."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -22,7 +34,15 @@ class Button:
         self.setTitle = Mock()
         self.setTitleColor = Mock()
         self.addTarget = Mock()
+        self.setNeedsLayout = Mock()
+        self.subviews = {}
         return self
+
+    def addSubview(self, view):
+        self.subviews[view.tag] = view
+
+    def viewWithTag(self, tag):
+        return self.subviews.get(tag)
 
 
 class Interface:
@@ -31,12 +51,17 @@ class Interface:
 
 class FileRowActionTests(unittest.TestCase):
     def setUp(self):
+        native_classes = {
+            'UIButton': Button,
+            'UILabel': NS(alloc=lambda: NS(init=NS)),
+            'UIFont': NS(systemFontOfSize=lambda size: size, boldSystemFontOfSize=lambda size: size),
+        }
         modules = {
             'rubicon.objc': NS(objc_method=lambda method: method, ObjCInstance=object,
                 ObjCBlock=Mock(), Block=Mock(), objc_id=object, ns_from_py=lambda value: value,
                 objc_property=lambda *args, **kw: None,
-                ObjCClass=lambda name: Button if name == 'UIButton' else NS(systemFontOfSize=lambda size: size),
-                SEL=lambda value: value, CGRect=lambda *args: args, CGPoint=object),
+                ObjCClass=lambda name: native_classes[name],
+                SEL=lambda value: value, CGRect=lambda *args: args, CGPoint=object, send_super=Mock()),
             'toga_iOS.widgets.detailedlist': NS(DetailedList=object, TogaTableViewController=object),
             'toga_iOS.libs': NS(UITableViewCell=Mock(), UITableViewCellStyleSubtitle=1, UIView=Mock()),
         }
@@ -49,7 +74,7 @@ class FileRowActionTests(unittest.TestCase):
         self.interface = Interface()
         self.interface.__dict__.update(_primary_action='Select', _impl=NS(primary_action_enabled=True),
                                       data=[self.row], enabled=True, on_primary_action=Mock(),
-                                      appearance=NS(apple_color=lambda role: role, row_height=48))
+                                      appearance=NS(apple_color=lambda role: role, title_lines=1, row_height=48))
         self.cell = NS(accessoryView=None)
         self.module._bind_actions(self.interface, self.cell, self.row)
 

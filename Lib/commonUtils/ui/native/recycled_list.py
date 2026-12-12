@@ -3,6 +3,19 @@
 Toga 0.5.7's Android DetailedList eagerly creates every row in a ScrollView.
 Keep its public data contract, but supply an actual recycling backend there.
 """
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 import toga
 from dataclasses import dataclass
 from .appearance import default_palette, default_apple_color
@@ -40,8 +53,11 @@ class ListAppearance:
     body_text: int = 17
     caption_text: int = 13
     icon_size: int = 28
+    title_lines: int = 1
 
     def __post_init__(self):
+        if self.title_lines not in (1, 2):
+            raise ValueError('title_lines must be one or two')
         for name in ('row_height', 'body_text', 'caption_text', 'icon_size'):
             if type(getattr(self, name)) is not int or getattr(self, name) <= 0:
                 raise ValueError(name + ' must be a positive integer')
@@ -113,6 +129,30 @@ class RecycledList(toga.DetailedList):
                 self._impl.native.selectRowAtIndexPath(path, animated=False, scrollPosition=0)
         else:
             self._impl._set_value('selection', index)
+
+    def center_row(self, index):
+        """Frame a row near the viewport middle without selecting it.
+
+        Native lists clamp the offset, so rows near either end stay as close
+        to the middle as the scroll range allows.
+        """
+        if not 0 <= index < len(self.data):
+            return
+        backend = self.factory.DetailedList.__module__
+        if backend.startswith('toga_android.'):
+            native = self._impl.native
+            density = native.getResources().getDisplayMetrics().density
+            stride = round(self.appearance.row_height * density) + native.getDividerHeight()
+            native.setSelectionFromTop(index, max(0, (native.getHeight() - stride) // 2))
+        elif backend.startswith('toga_iOS.'):
+            from toga_iOS.libs import NSIndexPath
+            native = self._impl.native
+            native.layoutIfNeeded()
+            # UITableViewScrollPositionMiddle
+            native.scrollToRowAtIndexPath(NSIndexPath.indexPathForRow(index, inSection=0),
+                                          atScrollPosition=2, animated=False)
+        else:
+            self.scroll_to_row(index)
 
     def clear(self):
         self.updating = True

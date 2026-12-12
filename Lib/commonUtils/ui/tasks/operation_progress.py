@@ -4,11 +4,24 @@ A callback receives (report, cancelled). It must never touch Qt widgets. Reports
 are (done, total, message); total=0 means indeterminate. Completion is delivered
 on the GUI thread only after the worker has stopped, so owners can close safely.
 """
+
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from threading import Event
 from time import monotonic
 from .. import pyside as qt
 from ..appearance.status_line import StatusFooter
-from .operations import Operation, _format_error
+from .operations import ProgressOperation, _format_error
 
 
 class OperationProgress(StatusFooter):
@@ -20,6 +33,7 @@ class OperationProgress(StatusFooter):
         self.busy = False
         self.cancelled = Event()
         self.operation = None
+        self._worker = None
         self._result = (None, '')
         self.bar = qt.QProgressBar()
         self.bar.setMaximumWidth(140)
@@ -54,22 +68,27 @@ class OperationProgress(StatusFooter):
                 last_report = now
                 self.progress_changed.emit(done, total, message)
         try:
-            self.operation = Operation(lambda: work(report, self.cancelled.is_set), self)
-            self.operation.completed.connect(self._remember_result)
-            self.operation.finished.connect(self._finished)
+            self.operation = self._worker
+            if self.operation is None:
+                # A plain QThread avoids PySide's native metadata lookup on
+                # Python thread subclasses during Notes open and save.
+                self.operation = ProgressOperation(self)
+                self.operation.thread.finished.connect(self._finished, qt.Qt.ConnectionType.QueuedConnection)
+                self._worker = self.operation
+            self.operation.callback = lambda: work(report, self.cancelled.is_set)
             self.operation.start()
         except Exception as error:
-            self._remember_result(None, _format_error(error))
+            self._result = None, _format_error(error)
             # Preserve asynchronous completion even when no worker could start.
             qt.QTimer.singleShot(0, self, self._finished)
 
-    def _remember_result(self, result, error):
-        self._result = result, error
-
+    @qt.Slot()
     def _finished(self):
         operation = self.operation
         if operation is not None:
-            operation.wait()
+            operation.thread.wait()
+            if not self._result[1]:
+                self._result = operation.result, operation.error or ''
         self.operation = None
         self.busy = False
         self.cancel_button.setEnabled(False)
@@ -80,7 +99,11 @@ class OperationProgress(StatusFooter):
         self.message.setText(f'Operation failed: {error}' if error else
                              'Cancelled.' if cancelled else 'Finished.')
         if operation is not None:
-            operation.deleteLater()
+            operation.callback = None
+            operation.result = None
+            operation.error = None
+            if operation is not self._worker:
+                operation.thread.deleteLater()
         self.completed.emit(*self._result)
 
     def _progress(self, done, total, message):

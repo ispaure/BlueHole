@@ -1,5 +1,17 @@
 """Lens image transforms and lifetime, without a UIKit runtime."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -119,7 +131,9 @@ class AppleLensTests(unittest.TestCase):
         backend.lens_less.setEnabled.assert_called_with(True)
         self.assertFalse(hasattr(backend, 'lens_label'))
         self.assertEqual((backend.lens_more.frame.size.width, backend.lens_more.frame.size.height), (33, 33))
-        self.assertEqual(backend.lens_more.frame.origin.y, backend.lens.frame.origin.y + backend.lens.frame.size.height - 24)
+        self.assertEqual(backend.lens_more.frame.origin.y, backend.lens.frame.origin.y - 9)
+        self.assertEqual(backend.lens_more.frame.origin.x, backend.lens_less.frame.origin.x)
+        self.assertEqual(backend.lens_less.frame.origin.y, backend.lens.frame.origin.y + backend.lens.frame.size.height - 24)
         backend.interface.magnifier_zoom = 150
         backend.hold = self.gesture()
         backend.set_magnifier_zoom(150)
@@ -129,6 +143,18 @@ class AppleLensTests(unittest.TestCase):
         self.assertFalse(hasattr(backend, 'lens_label'))
         backend.hide_magnifier()
         self.assertIsNone(backend.lens_more)
+
+    def test_custom_range_updates_buttons_at_the_same_zoom(self):
+        backend = self.backend
+        backend.interface.magnifier_zoom = 250
+        backend.show_magnifier(self.gesture())
+        backend.lens_more.setEnabled.assert_called_with(False)
+        backend.interface.magnifier_levels = range(150, 301, 10)
+        backend.show_magnifier(self.gesture())
+        backend.lens_more.setEnabled.assert_called_with(True)
+        backend.interface.magnifier_zoom = 300
+        backend.show_magnifier(self.gesture())
+        backend.lens_more.setEnabled.assert_called_with(False)
 
     def test_detached_or_disabled_canvas_cannot_show_a_lens(self):
         backend = self.backend
@@ -158,6 +184,19 @@ class MagnifierSettingTests(unittest.TestCase):
         for value in (149, 151, 200, 251, '190', 190.0):
             with self.assertRaises(ValueError):view.request_magnifier_zoom(value)
 
+    def test_configuring_a_range_retains_zoom_and_updates_the_native_backend(self):
+        view = self.view
+        view._impl.set_magnifier_range = Mock()
+        view.configure_magnifier(150, 300, 10)
+        view._impl.set_magnifier_range.assert_called_once_with(150, 300, 10)
+        self.assertEqual(view.magnifier_zoom, 190)
+        view.on_magnifier_zoom.assert_not_called()
+        for bounds in ((150, 300, 0), (150, 300, 20), (200, 300, 10)):
+            with self.assertRaises(ValueError):
+                view.configure_magnifier(*bounds)
+        view.change_magnifier_zoom(1)
+        self.assertEqual(view.magnifier_zoom, 200)
+
     def test_host_can_reject_a_failed_save_without_changing_native_zoom(self):
         view = self.view
         view.on_magnifier_zoom.return_value = False
@@ -179,10 +218,10 @@ class MagnifierSettingTests(unittest.TestCase):
 
 class LensGeometryTests(unittest.TestCase):
     def test_controls_extend_outside_corners_and_remain_reachable_at_edges(self):
-        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 100, 260, 180), (94, 253, 376))
-        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 0, 0, 180), (0, 153, 116))
-        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 220, 660, 180), (214, 367, 767))
-        self.assertEqual(canvas.magnifier_controls_geometry(800, 1200, 200, 400, 360, 280), (194, 533, 656))
+        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 100, 260, 180), (94, 253, 251))
+        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 0, 0, 180), (0, 153, 0))
+        self.assertEqual(canvas.magnifier_controls_geometry(400, 800, 220, 660, 180), (214, 367, 651))
+        self.assertEqual(canvas.magnifier_controls_geometry(800, 1200, 200, 400, 360), (194, 533, 391))
 
 
     def test_tablets_get_larger_lenses_and_rotation_preserves_size(self):

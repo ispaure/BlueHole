@@ -12,6 +12,7 @@ part of the integration contract; see [integration contracts](contracts.md).
 | List paths and filter names | `filesystem.traversal.scan_directory` | Roots, recursion and cancellation policy |
 | Work with file objects and specialized formats | `filesystem.directories.Directory`, `formats.registry.file_from_path` | Registration and domain validation |
 | Save one JSON document atomically | `persistence.atomic_write_json` | Schema, writer coordination and when to save |
+| Inspect or transactionally edit SQLite records | [integrations.sqlite.Database](reference/integrations/sqlite.md) | Local resource access, editable schema and explicit save policy |
 | Run a process without widgets | `integrations.wrappers.cmdShellWrapper.run_command` | Argument list, timeouts and failure presentation |
 | Embed interactive controls | [UI reference](reference/ui/ui.md) | Application lifecycle, navigation and storage access |
 
@@ -80,7 +81,7 @@ checks the link object itself; its default remains unchanged. See the
 | Text/CSV data | `TXTFile`, `CSVFile`; existing write semantics are not universally atomic |
 | JSON data | `JSONFile.read_json/write_json`; atomic writes, non-finite numbers rejected |
 | Raster metadata | `formats.image_headers.image_header` (PNG/JPEG/WebP), `gif_header` (GIF container); explicit byte bounds, no pixel decoding |
-| Markdown image sizes | `formats.markdown.images.image_size`; shared Obsidian width/height hint parsing |
+| Markdown image sizes | `formats.markdown.images.image_size`; shared width/height hint parsing |
 | Structured XML | `XMLFile`; [XML examples](reference/formats/xmlType.md) cover namespaces and repeated elements |
 | INI documents | `INIFile.read/get/set/save`; string values, formatting preservation, parse/I/O errors propagate |
 | Typed INI fields | `configuration.ini_schema`; explicit opt-in suffix validation, separate from INI storage |
@@ -151,6 +152,10 @@ or headless flows where dialogs are inappropriate.
 [Application update contracts](reference/runtime/updates/updates.md) cover exact GitHub
 branch commits and published releases, protected Git/archive transactions,
 rollback receipts and detached apply/restart. Hosts own update policy and UI.
+
+`runtime.notifications` provides portable notices and a one-shot completion
+token. See [completion notifications](reference/runtime/runtime.md#completion-notifications)
+for the terminal-event contract and Qt presentation hooks.
 
 `runtime.protected_keys` supplies explicitly namespaced Android/iOS 256-bit key
 adapters. Consumers own credential records, backup exclusions and key namespaces.

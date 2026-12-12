@@ -1,5 +1,17 @@
 """Fixture lifecycle ordering, cooperative shutdown and bounded Qt waits."""
 
+# ----------------------------------------------------------------------------------------------------------------------
+# AUTHORSHIP INFORMATION - THIS FILE BELONGS TO MARC-ANDRE VOYER HELPER FUNCTIONS CODEBASE
+
+__author__ = 'Marc-André Voyer'
+__copyright__ = 'Copyright (C) 2020-2026, Marc-André Voyer'
+__license__ = "MIT License"
+__maintainer__ = 'Marc-André Voyer'
+__email__ = 'marcandre.voyer@gmail.com'
+__status__ = 'Production'
+
+# ----------------------------------------------------------------------------------------------------------------------
+
 from commonUtils.testing.stages import TestStage
 
 TEST_STAGE = TestStage.REGRESSION
@@ -116,10 +128,17 @@ class QtFixtureTests(unittest.TestCase):
     def test_wait_delivers_timers_and_reports_timeout(self):
         case = QtTestCase()
         ready = []
+        checks = []
+
+        def ready_after_poll():
+            checks.append(True)
+            return len(checks) == 2
+
+        case.wait_until(ready_after_poll, message=lambda: self.fail('Unexpected diagnostic read'))
         qt.QTimer.singleShot(0, lambda: ready.append(True))
         case.wait_until(lambda: ready, message='timer never arrived')
         with self.assertRaisesRegex(AssertionError, 'specific operation stalled'):
-            case.wait_until(lambda: False, timeout=.01, message='specific operation stalled')
+            case.wait_until(lambda: False, timeout=.01, message=lambda: 'specific operation stalled')
         with self.assertRaises(ValueError):
             case.wait_until(lambda: True, timeout=0)
 
@@ -184,6 +203,73 @@ class QtFixtureTests(unittest.TestCase):
             worker.join(2)
             dispatch.processEvents()
             self.assertFalse(worker.is_alive(), 'Owned Python worker outlived fairness fixture')
+
+    def test_decorated_skips_do_not_install_fixtures_before_the_next_case(self):
+        class Probe(QtTestCase):
+            def setUp(self):
+                if self._testMethodName != 'test_callback':
+                    self.fail('Decorated skip entered setup')
+
+            @unittest.skip('method reason')
+            def test_skipped(self):
+                self.fail('Decorated skip entered the method')
+
+            def test_callback(self):
+                def broken_callback():
+                    raise RuntimeError('callback after decorated skip')
+                qt.QTimer.singleShot(0, broken_callback)
+                self.wait_until(lambda: False)
+
+        @unittest.skip('class reason')
+        class Skipped(Probe):
+            pass
+
+        for skipped, reason in ((Skipped('test_callback'), 'class reason'),
+                                (Probe('test_skipped'), 'method reason')):
+            with self.subTest(reason=reason), patch.object(sys, 'excepthook', sys.excepthook):
+                original = sys.excepthook
+                skipped.addCleanup(lambda: self.fail('Decorated skip ran an existing cleanup'))
+                existing_cleanups = skipped._cleanups[:]
+                result = unittest.TestResult()
+                with patch.object(qt.QApplication, 'instance', wraps=qt.QApplication.instance) as app_instance:
+                    self.assertIs(skipped.run(result), result)
+                hook_after_skip = sys.excepthook
+                self.assertIs(Probe('test_callback').run(result), result)
+                self.assertEqual(result.testsRun, 2)
+                self.assertEqual(result.skipped, [(skipped, reason)])
+                self.assertEqual(result.errors, [])
+                self.assertEqual(len(result.failures), 1)
+                self.assertIn('Unhandled Qt callback exception', result.failures[0][1])
+                self.assertIn('callback after decorated skip', result.failures[0][1])
+                self.assertIs(hook_after_skip, original)
+                self.assertIs(sys.excepthook, original)
+                app_instance.assert_not_called()
+                self.assertEqual(skipped._cleanups, existing_cleanups)
+                self.assertFalse(hasattr(skipped, '_record_callback_error'))
+                self.assertFalse(hasattr(skipped, '_check_callback_errors'))
+
+    def test_runtime_skip_in_setup_retires_resources_and_restores_hook(self):
+        class Probe(QtTestCase):
+            def setUp(self):
+                self.path = Path(self.temporary_directory().name)
+                self.window = qt.QWidget()
+                self.skipTest('runtime reason')
+
+            def runTest(self):
+                self.fail('Runtime skip entered the method')
+
+        original = sys.excepthook
+        probe = Probe()
+        result = probe.run()
+        self.assertEqual(result.testsRun, 1)
+        self.assertEqual(result.skipped, [(probe, 'runtime reason')])
+        self.assertTrue(result.wasSuccessful(), (result.errors, result.failures))
+        self.assertFalse(isValid(probe.window))
+        self.assertFalse(probe.path.exists())
+        self.assertIs(sys.excepthook, original)
+        self.assertFalse(hasattr(probe, '_record_callback_error'))
+        self.assertFalse(hasattr(probe, '_check_callback_errors'))
+        self.assertEqual(probe._cleanups, [])
 
     def test_callback_exceptions_fail_the_case_in_body_and_cleanup_and_restore_hook(self):
         original = sys.excepthook
