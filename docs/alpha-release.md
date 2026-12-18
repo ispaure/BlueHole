@@ -130,6 +130,11 @@ Blue Hole writes new Check reports under ignored `tmp/test-results/checks/`.
 Manager records new managed runs under `tmp/build-manager/runs/` and still
 lists the earlier `tmp/test-results/build-manager/` and `test-results/build-manager/`
 runs in History.
+`test_evidence` also lists `tmp/evidence/`, `tmp/test-results/` and `test-results/`,
+so earlier ad hoc evidence folders appear in History and storage review. `.keep`
+pins in `test-results/release/` and `tmp/test-results/checks/` keep the review from
+removing those adapter-owned preparation folders whole; the adapter still prunes
+their entries. Write new ad hoc evidence under `tmp/evidence/<name>/`.
 The cleanup dialog lists marked test preparations and package preparations.
 Package and release artifacts use `test-results/release/`. Each preparation
 folder uses the project's retention policy of three newest entries, seven days,

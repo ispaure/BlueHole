@@ -14,6 +14,11 @@
     "tmp/test-results/build-manager",
     "test-results/build-manager"
   ],
+  "test_evidence": [
+    "tmp/evidence",
+    "tmp/test-results",
+    "test-results"
+  ],
   "capabilities": {
     "platforms": [
       "blender"
